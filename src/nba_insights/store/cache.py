@@ -39,6 +39,7 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
@@ -58,6 +59,10 @@ logger = logging.getLogger(__name__)
 
 # How long a connection waits for another writer before raising "locked".
 BUSY_TIMEOUT_SECONDS = 30.0
+
+# How long a miss that got EDEADLK polls for the key's lock before fetching
+# without it (see Cache._process_lock). Longer than a normal upstream fetch.
+DEADLOCK_POLL_SECONDS = 30.0
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS cache_entries (
@@ -92,6 +97,23 @@ def _lock_fd(path: Path) -> int:
         if path not in _LOCK_FDS:
             _LOCK_FDS[path] = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
         return _LOCK_FDS[path]
+
+
+def _poll_lock(fd: int, offset: int, timeout: float) -> bool:
+    """Take the byte at *offset* without blocking in the kernel; False after *timeout*."""
+    deadline = time.monotonic() + timeout
+    interval = 0.01
+    while True:
+        try:
+            fcntl.lockf(fd, fcntl.LOCK_EX | fcntl.LOCK_NB, 1, offset)
+            return True
+        except OSError as error:
+            if error.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
+        if time.monotonic() >= deadline:
+            return False
+        time.sleep(interval)
+        interval = min(interval * 2, 0.25)
 
 
 def _lock_offset(key: str) -> int:
@@ -257,11 +279,17 @@ class Cache:
         except OSError as error:
             if error.errno != errno.EDEADLK:
                 raise
-            # two processes each hold a key the other's nested fetch needs;
-            # fetching without the lock risks one duplicate request, not a hang
-            logger.warning("cache lock deadlock avoided for %s; fetching unlocked", key)
-            yield
-            return
+            # The kernel's deadlock graph is per process, not per thread, so
+            # EDEADLK is usually false: another thread of this process waits
+            # on a key the holder's process is busy fetching. Non-blocking
+            # attempts stay out of that graph, so poll until the byte frees.
+            # Only a real cycle (fetchers nesting in opposite orders across
+            # processes) outlasts the deadline; then one duplicate request
+            # beats a hang.
+            if not _poll_lock(fd, offset, DEADLOCK_POLL_SECONDS):
+                logger.warning("cache lock deadlock avoided for %s; fetching unlocked", key)
+                yield
+                return
         try:
             yield
         finally:
