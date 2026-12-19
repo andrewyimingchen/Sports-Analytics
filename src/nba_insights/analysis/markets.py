@@ -11,6 +11,8 @@ model's home-win probability at that moment. From that log:
   the model has an edge: does the line move toward the model between open
   and close (closing-line value), and would flat bets where the model
   disagreed with the close have made money at the quoted ask?
+- :func:`game_lines` lists each game's open and close prices next to the
+  model, for reading the scorecard game by game.
 """
 
 from __future__ import annotations
@@ -159,3 +161,36 @@ def market_scorecard(
         row["ROI"] = float(profit.mean()) if len(profit) else np.nan
         rows.append(row)
     return pd.DataFrame(rows)
+
+
+GAME_LINE_COLUMNS = [
+    "GAME_DATE",
+    "SOURCE",
+    "AWAY",
+    "HOME",
+    "OPEN_PRICE",
+    "CLOSE_PRICE",
+    "CLOSE_MODEL",
+    "CLOSE_MODEL_INJ",
+    "MODEL_EDGE",
+    "HOME_WIN",
+]
+
+
+def game_lines(lines: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
+    """One row per (game, exchange): open/close home price beside the model.
+
+    MODEL_EDGE is the full-strength model's closing home probability minus
+    the closing price (positive: the model liked the home team more than
+    the market). HOME_WIN is 1/0 for finished games and NaN for games not
+    yet played. Newest games first.
+    """
+    if lines.empty:
+        return pd.DataFrame(columns=GAME_LINE_COLUMNS)
+    merged = lines.merge(games[["GAME_ID", "HOME_WIN"]], on="GAME_ID", how="left")
+    merged["MODEL_EDGE"] = merged["CLOSE_MODEL"] - merged["CLOSE_PRICE"]
+    return (
+        merged.reindex(columns=GAME_LINE_COLUMNS)
+        .sort_values(["GAME_DATE", "HOME", "SOURCE"], ascending=[False, True, True])
+        .reset_index(drop=True)
+    )

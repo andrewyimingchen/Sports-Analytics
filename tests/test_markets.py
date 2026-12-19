@@ -9,6 +9,7 @@ import pytest
 
 from nba_insights import markets as tracker
 from nba_insights.analysis.markets import (
+    game_lines,
     market_scorecard,
     match_prices,
     opening_closing,
@@ -178,6 +179,27 @@ def test_market_scorecard_clv_and_roi_on_model_side():
     assert card["ROI"] == pytest.approx(1 / 0.65 - 1)
     assert card["MODEL_LOG_LOSS"] == pytest.approx(-math.log(0.70))
     assert card["MARKET_LOG_LOSS"] == pytest.approx(-math.log(0.64))
+
+
+def test_game_lines_put_open_and_close_beside_the_model():
+    snaps = pd.DataFrame(
+        [
+            snapshot_row("2026-11-19T12:00Z", 0.60, 0.70, 0.59, 0.61),
+            snapshot_row("2026-11-20T00:50Z", 0.64, 0.70, 0.63, 0.65),
+        ]
+    )
+    rows = game_lines(opening_closing(snaps), schedule_games(make_schedule()))
+    assert len(rows) == 1
+    row = rows.iloc[0]
+    assert (row["AWAY"], row["HOME"]) == ("GSW", "MEM")
+    assert row["OPEN_PRICE"] == 0.60 and row["CLOSE_PRICE"] == 0.64
+    assert row["MODEL_EDGE"] == pytest.approx(0.70 - 0.64)
+    assert row["HOME_WIN"] == 1
+
+
+def test_game_lines_of_an_empty_log_is_an_empty_table():
+    rows = game_lines(pd.DataFrame(), pd.DataFrame())
+    assert rows.empty and "MODEL_EDGE" in rows.columns
 
 
 class FakeClient:

@@ -110,3 +110,16 @@ def test_season_outlook_page_renders():
     assert len(at.dataframe) >= 2
     assert any("Projected standings" in str(sh.value) for sh in at.subheader)
     assert any("Postseason odds" in str(sh.value) for sh in at.subheader)
+
+
+@requires_cache
+def test_markets_page_renders_from_the_snapshot_log():
+    from streamlit.testing.v1 import AppTest
+
+    at = AppTest.from_string(_page_script("markets_page(A.get_client())"), default_timeout=180)
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert not at.error, [e.value for e in at.error]
+    assert at.slider[0].value == 0.03
+    # with tracked games: scorecard and game-by-game tables; without: the hint
+    assert len(at.dataframe) == 2 or any("No finished tracked games" in i.value for i in at.info)
