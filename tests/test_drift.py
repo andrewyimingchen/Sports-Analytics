@@ -65,3 +65,70 @@ def test_recent_window_only_counts_the_last_days():
     )
     assert report["recent"]["n_games"] == 40
     assert report["as_of"] == games["GAME_DATE"].max().date().isoformat()
+
+
+def test_a_holdout_from_the_same_season_is_replaced_by_earlier_games():
+    # Like 2026-27 in December: informative early on, no skill for the last
+    # 28 days. Retraining makes this season the holdout, so the recorded
+    # reference is the season-to-date log loss, recent window included, and
+    # the old check stays "ok". Judged against the earlier games it is drift.
+    rng = np.random.default_rng(21)
+    n = 260  # 65 days at 4 per day; the last 112 games are the recent window
+    truth = rng.uniform(0.2, 0.8, n)
+    games = pd.DataFrame(
+        {
+            "GAME_DATE": pd.date_range("2026-10-20", periods=n, freq="6h"),
+            "home_win": (rng.random(n) < truth).astype(int),
+        }
+    )
+    p = truth.copy()
+    p[-112:] = rng.permutation(truth[-112:])  # same spread, no information
+    y = games["home_win"].to_numpy()
+    season_log_loss = float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+    overlapping = {"log_loss": season_log_loss}
+
+    blind = live_calibration(games, pd.Series(p), overlapping)
+    assert blind["drift"]["status"] == "ok"
+
+    report = live_calibration(games, pd.Series(p), overlapping, reference_overlaps=True)
+    assert report["reference"]["source"] == "season_before_recent_window"
+    assert report["reference"]["n_games"] == n - report["recent"]["n_games"] == 148
+    assert report["holdout_reference"] == overlapping
+    assert report["drift"]["status"] == "drift"
+    assert report["drift"]["holdout_log_loss"] == pytest.approx(report["reference"]["log_loss"])
+
+
+def test_too_few_games_before_the_window_is_not_judged():
+    games = _season(140, 0.6)  # 35 days: only 28 games precede a 28-day window
+    report = live_calibration(
+        games, pd.Series(np.full(140, 0.6)), {"log_loss": 0.6}, reference_overlaps=True
+    )
+    assert report["drift"]["status"] == "insufficient_reference"
+    assert report["drift"]["games"] == 28
+
+
+def test_a_same_season_reference_counts_its_own_uncertainty():
+    # Codex's example: constant 0.6 predictions, 70/100 wins earlier and
+    # 120/200 recently. The rise (0.0405) beats 2 SE of the recent window
+    # alone (0.0282) but not 2 SE of the difference (0.0469).
+    earlier = pd.DataFrame(
+        {
+            "GAME_DATE": pd.date_range("2026-10-01", periods=100, freq="6h"),
+            "home_win": [1] * 70 + [0] * 30,
+        }
+    )
+    recent = pd.DataFrame(
+        {
+            "GAME_DATE": pd.date_range("2026-11-20", periods=200, freq="3h"),
+            "home_win": [1] * 120 + [0] * 80,
+        }
+    )
+    games = pd.concat([earlier, recent], ignore_index=True)
+    report = live_calibration(
+        games, pd.Series(np.full(300, 0.6)), {"log_loss": 0.6}, reference_overlaps=True
+    )
+    assert report["recent"]["n_games"] == 200 and report["reference"]["n_games"] == 100
+    rise = report["recent"]["log_loss"] - report["reference"]["log_loss"]
+    assert rise == pytest.approx(0.0405, abs=1e-3)
+    assert rise > 2 * report["recent"]["log_loss_se"]
+    assert report["drift"]["status"] == "ok"

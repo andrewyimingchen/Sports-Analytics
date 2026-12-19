@@ -45,7 +45,7 @@ def stubbed(monkeypatch, tmp_path):
     monkeypatch.setattr(
         pipeline,
         "drift_report",
-        lambda client, model, reference: (
+        lambda client, model, reference, holdout_season=None: (
             calls.append("drift") or {"season": "2026-27", "drift": dict(verdict)}
         ),
     )
@@ -68,6 +68,22 @@ def test_nightly_run_warms_skips_recent_retrain_and_writes_drift(stubbed):
     assert run.alerts == []
     report = json.loads((tmp_path / "drift.json").read_text())
     assert report["generated_at"] == NOW.isoformat(timespec="seconds")
+
+
+def test_drift_step_passes_the_recorded_holdout_season(stubbed, monkeypatch):
+    _, _, tmp_path = stubbed
+    (tmp_path / "metrics.json").write_text(
+        json.dumps({"holdout_season": "2026-27", "outcome": {"log_loss": 0.63}})
+    )
+    seen: dict = {}
+
+    def report(client, model, reference, holdout_season=None):
+        seen.update(reference=reference, holdout_season=holdout_season)
+        return {"season": "2026-27", "drift": {"status": "ok"}}
+
+    monkeypatch.setattr(pipeline, "drift_report", report)
+    _run(tmp_path)
+    assert seen == {"reference": {"log_loss": 0.63}, "holdout_season": "2026-27"}
 
 
 def test_retrain_runs_when_due_and_pbp_when_asked(stubbed):
