@@ -228,3 +228,29 @@ def test_backup_step_runs_when_a_destination_is_given(stubbed, monkeypatch):
     run = _run(tmp_path, backup_dest=tmp_path / "backups")
     assert calls[-1] == "backup"
     assert run.steps[-1].name == "backup" and run.steps[-1].status == "ok"
+
+
+def test_a_catch_up_run_after_missed_nights_alerts_the_gap():
+    previous = {"started_at": "2026-12-08T11:04:00+00:00", "steps": []}
+
+    on_time = pipeline.Run(started_at="2026-12-09T11:02:00+00:00")
+    pipeline.add_gap_alert(on_time, [previous])
+    assert on_time.alerts == []
+
+    catch_up = pipeline.Run(started_at="2026-12-16T23:38:00+00:00")
+    pipeline.add_gap_alert(catch_up, [previous])
+    assert catch_up.alerts == [
+        "no pipeline run for 8.5 days (previous run 2026-12-08); was the host off?"
+    ]
+
+    first_ever = pipeline.Run(started_at="2026-12-16T23:38:00+00:00")
+    pipeline.add_gap_alert(first_ever, [])
+    pipeline.add_gap_alert(first_ever, [{"steps": []}])  # old log line without a timestamp
+    assert first_ever.alerts == []
+
+
+def test_a_naive_timestamp_in_the_log_is_read_as_utc():
+    naive = {"started_at": "2026-12-08T11:04:00", "steps": []}
+    run = pipeline.Run(started_at="2026-12-16T23:38:00+00:00")
+    pipeline.add_gap_alert(run, [naive])  # must not raise on aware - naive
+    assert run.alerts and run.alerts[0].startswith("no pipeline run for 8.5 days")

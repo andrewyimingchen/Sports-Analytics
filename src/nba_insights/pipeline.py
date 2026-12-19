@@ -254,6 +254,41 @@ def add_persistence_alerts(
             )
 
 
+# the freshness check's limit (docs/DEPLOYMENT.md): one missed night plus slack
+MAX_RUN_GAP = timedelta(hours=36)
+
+
+def _as_utc(stamp: datetime) -> datetime:
+    """A naive timestamp (hand-edited or older log line) is read as UTC."""
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)
+
+
+def add_gap_alert(
+    run: Run, history: list[dict[str, Any]], max_gap: timedelta = MAX_RUN_GAP
+) -> None:
+    """Alert when the previous recorded run started more than *max_gap* earlier.
+
+    The timer only fires while the host runs (under WSL, Windows stops the VM
+    when idle), and nothing on a stopped host can alert. Persistent=true
+    makes the first run after the gap a catch-up, so that run reports it.
+    """
+    if not history:
+        return
+    try:
+        last, now = (
+            _as_utc(datetime.fromisoformat(stamp))
+            for stamp in (history[-1]["started_at"], run.started_at)
+        )
+    except (KeyError, TypeError, ValueError):
+        return
+    gap = now - last
+    if gap > max_gap:
+        run.alerts.append(
+            f"no pipeline run for {gap.total_seconds() / 86400:.1f} days"
+            f" (previous run {last.date().isoformat()}); was the host off?"
+        )
+
+
 def append_run_log(run: Run, path: Path = RUN_LOG_PATH) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as log:
@@ -303,7 +338,9 @@ def main() -> None:
         retrain_days=args.retrain_days,
         backup_dest=args.backup,
     )
-    add_persistence_alerts(run, recent_runs())
+    history = recent_runs()
+    add_persistence_alerts(run, history)
+    add_gap_alert(run, history)
     append_run_log(run)
     for step in run.steps:
         logger.info("%-8s %-8s %5.1fs  %s", step.name, step.status, step.seconds, step.detail)
