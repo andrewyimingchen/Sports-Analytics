@@ -258,6 +258,11 @@ def add_persistence_alerts(
 MAX_RUN_GAP = timedelta(hours=36)
 
 
+def _as_utc(stamp: datetime) -> datetime:
+    """A naive timestamp (hand-edited or older log line) is read as UTC."""
+    return stamp if stamp.tzinfo else stamp.replace(tzinfo=UTC)
+
+
 def add_gap_alert(
     run: Run, history: list[dict[str, Any]], max_gap: timedelta = MAX_RUN_GAP
 ) -> None:
@@ -270,8 +275,10 @@ def add_gap_alert(
     if not history:
         return
     try:
-        last = datetime.fromisoformat(history[-1]["started_at"])
-        now = datetime.fromisoformat(run.started_at)
+        last, now = (
+            _as_utc(datetime.fromisoformat(stamp))
+            for stamp in (history[-1]["started_at"], run.started_at)
+        )
     except (KeyError, TypeError, ValueError):
         return
     gap = now - last

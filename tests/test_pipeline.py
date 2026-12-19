@@ -247,3 +247,10 @@ def test_a_catch_up_run_after_missed_nights_alerts_the_gap():
     pipeline.add_gap_alert(first_ever, [])
     pipeline.add_gap_alert(first_ever, [{"steps": []}])  # old log line without a timestamp
     assert first_ever.alerts == []
+
+
+def test_a_naive_timestamp_in_the_log_is_read_as_utc():
+    naive = {"started_at": "2026-12-08T11:04:00", "steps": []}
+    run = pipeline.Run(started_at="2026-12-16T23:38:00+00:00")
+    pipeline.add_gap_alert(run, [naive])  # must not raise on aware - naive
+    assert run.alerts and run.alerts[0].startswith("no pipeline run for 8.5 days")
