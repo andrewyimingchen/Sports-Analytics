@@ -18,6 +18,8 @@ recorded holdout log loss already includes the recent window and would
 follow any decline. Then (``reference_overlaps=True``) the reference is
 this season's games *before* the recent window instead: the shipped model
 never trained on them, and they are disjoint from the window being judged.
+Both sides are then estimates, so the margin uses the standard error of
+their difference.
 
 Pure functions: DataFrames and dicts in, dicts out.
 """
@@ -136,7 +138,7 @@ def live_calibration(
             verdict = _verdict(recent_summary, reference, min_games=min_games, z=z)
             verdict["rule"] = (
                 f"recent log loss > log loss on this season's games before the window"
-                f" + {z:g} standard errors, once {min_games}+ games"
+                f" + {z:g} standard errors of the difference, once {min_games}+ games"
             )
     else:
         verdict = _verdict(recent_summary, reference, min_games=min_games, z=z)
@@ -165,7 +167,12 @@ def _verdict(
             "games": recent.get("n_games", 0),
             "needed": min_games,
         }
-    threshold = float(reference["log_loss"]) + z * float(recent["log_loss_se"])
+    se = float(recent["log_loss_se"])
+    if reference.get("source") == "season_before_recent_window" and reference.get("log_loss_se"):
+        # Both sides are samples of this season: judge the difference by the
+        # standard error of a difference of two disjoint means.
+        se = math.sqrt(se**2 + float(reference["log_loss_se"]) ** 2)
+    threshold = float(reference["log_loss"]) + z * se
     drifting = float(recent["log_loss"]) > threshold
     return {
         "status": "drift" if drifting else "ok",
