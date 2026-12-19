@@ -93,6 +93,112 @@ def test_a_miss_is_fetched_once_across_processes(tmp_path):
     assert (tmp_path / "fetches.txt").read_text() == "x"
 
 
+_CROSS_CHILD = """
+import os, sys, threading, time
+from pathlib import Path
+import pandas as pd
+from nba_insights.store import Cache
+
+db, workdir, mine, theirs = sys.argv[1], Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+late = float(sys.argv[5])
+cache = Cache(db)
+(workdir / f"ready-{mine}").touch()
+while not (workdir / "go").exists():
+    time.sleep(0.005)
+
+def fetcher(key):
+    def fetch():
+        with open(workdir / f"fetches-{key}.txt", "a") as counter:
+            counter.write("x")
+        time.sleep(1.5)  # still fetching when the other process misses this key
+        return pd.DataFrame({"PTS": [1]})
+    return fetch
+
+def call(key):
+    assert len(cache.get_or_fetch(key, fetcher(key))) == 1
+
+# thread 1 fetches this process's key; thread 2 later misses the other one's
+first = threading.Thread(target=call, args=(mine,))
+first.start()
+time.sleep(late)
+second = threading.Thread(target=call, args=(theirs,))
+second.start()
+first.join()
+second.join()
+sys.stdout.flush()
+os._exit(0)
+"""
+
+
+@posix_only
+def test_false_edeadlk_from_threaded_workers_does_not_duplicate_a_fetch(tmp_path):
+    # Two workers with two threads each, no nested fetches. Worker A holds
+    # key a, worker B holds key b; A's second thread sleeps on b, then B's
+    # second thread asks for a. The kernel's deadlock graph is per process,
+    # so it sees A waits on B and B on A and answers EDEADLK, although A's
+    # thread is granted b as soon as B's fetch ends (see formal/cache,
+    # finding-false-edeadlk.cfg). The miss on a must still be fetched once.
+    db = tmp_path / "c.sqlite3"
+    Cache(db)
+    workers = [
+        subprocess.Popen(
+            [sys.executable, "-c", _CROSS_CHILD, str(db), str(tmp_path), mine, theirs, late]
+        )
+        for mine, theirs, late in (("a", "b", "0.3"), ("b", "a", "0.7"))
+    ]
+    deadline = time.monotonic() + 60
+    while len(list(tmp_path.glob("ready-*"))) < 2:
+        assert time.monotonic() < deadline, "workers did not start"
+        time.sleep(0.05)
+    (tmp_path / "go").touch()
+    assert [worker.wait(timeout=60) for worker in workers] == [0, 0]
+    assert (tmp_path / "fetches-a.txt").read_text() == "x"
+    assert (tmp_path / "fetches-b.txt").read_text() == "x"
+
+
+_CYCLE_CHILD = """
+import os, sys, time
+from pathlib import Path
+import pandas as pd
+import nba_insights.store.cache as cache_module
+from nba_insights.store import Cache
+
+cache_module.DEADLOCK_POLL_SECONDS = 0.5  # keep the real deadlock short
+db, workdir, outer, inner = sys.argv[1], Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+cache = Cache(db)
+(workdir / f"ready-{outer}").touch()
+while not (workdir / "go").exists():
+    time.sleep(0.005)
+
+def fetch_outer():
+    time.sleep(0.5)  # both workers now hold their outer key
+    nested = cache.get_or_fetch(inner, lambda: pd.DataFrame({"PTS": [2]}))
+    return nested.assign(OUTER=1)
+
+assert len(cache.get_or_fetch(outer, fetch_outer)) == 1
+sys.stdout.flush()
+os._exit(0)
+"""
+
+
+@posix_only
+def test_real_cross_process_deadlock_falls_back_instead_of_hanging(tmp_path):
+    # a's fetcher needs b in one worker, b's fetcher needs a in the other:
+    # a real cycle. After DEADLOCK_POLL_SECONDS one side fetches unlocked.
+    db = tmp_path / "c.sqlite3"
+    Cache(db)
+    workers = [
+        subprocess.Popen([sys.executable, "-c", _CYCLE_CHILD, str(db), str(tmp_path), o, i])
+        for o, i in (("a", "b"), ("b", "a"))
+    ]
+    deadline = time.monotonic() + 60
+    while len(list(tmp_path.glob("ready-*"))) < 2:
+        assert time.monotonic() < deadline, "workers did not start"
+        time.sleep(0.05)
+    (tmp_path / "go").touch()
+    assert [worker.wait(timeout=30) for worker in workers] == [0, 0]
+
+
 _OPEN_CHILD = """
 import os, sys, time
 from pathlib import Path
