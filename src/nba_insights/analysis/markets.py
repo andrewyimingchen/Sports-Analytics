@@ -165,6 +165,7 @@ def market_scorecard(
 
 GAME_LINE_COLUMNS = [
     "GAME_DATE",
+    "STATUS",
     "SOURCE",
     "AWAY",
     "HOME",
@@ -183,12 +184,15 @@ def game_lines(lines: pd.DataFrame, games: pd.DataFrame) -> pd.DataFrame:
     MODEL_EDGE is the full-strength model's closing home probability minus
     the closing price (positive: the model liked the home team more than
     the market). HOME_WIN is 1/0 for finished games and NaN for games not
-    yet played. Newest games first.
+    yet played. STATUS is "final" once the game has a result; for
+    "upcoming" games the CLOSE_ columns and MODEL_EDGE are only the latest
+    snapshot so far and can still move before tip-off. Newest games first.
     """
     if lines.empty:
         return pd.DataFrame(columns=GAME_LINE_COLUMNS)
     merged = lines.merge(games[["GAME_ID", "HOME_WIN"]], on="GAME_ID", how="left")
     merged["MODEL_EDGE"] = merged["CLOSE_MODEL"] - merged["CLOSE_PRICE"]
+    merged["STATUS"] = np.where(merged["HOME_WIN"].notna(), "final", "upcoming")
     return (
         merged.reindex(columns=GAME_LINE_COLUMNS)
         .sort_values(["GAME_DATE", "HOME", "SOURCE"], ascending=[False, True, True])

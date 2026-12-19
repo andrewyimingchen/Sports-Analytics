@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -194,7 +195,14 @@ def test_game_lines_put_open_and_close_beside_the_model():
     assert (row["AWAY"], row["HOME"]) == ("GSW", "MEM")
     assert row["OPEN_PRICE"] == 0.60 and row["CLOSE_PRICE"] == 0.64
     assert row["MODEL_EDGE"] == pytest.approx(0.70 - 0.64)
-    assert row["HOME_WIN"] == 1
+    assert row["HOME_WIN"] == 1 and row["STATUS"] == "final"
+
+
+def test_game_lines_mark_unplayed_games_as_upcoming():
+    snaps = pd.DataFrame([snapshot_row("2026-11-19T12:00Z", 0.60, 0.70, 0.59, 0.61)])
+    games = schedule_games(make_schedule()).assign(HOME_WIN=np.nan)
+    row = game_lines(opening_closing(snaps), games).iloc[0]
+    assert row["STATUS"] == "upcoming" and pd.isna(row["HOME_WIN"])
 
 
 def test_game_lines_of_an_empty_log_is_an_empty_table():

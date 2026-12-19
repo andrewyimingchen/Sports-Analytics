@@ -122,4 +122,4 @@ def test_markets_page_renders_from_the_snapshot_log():
     assert not at.error, [e.value for e in at.error]
     assert at.slider[0].value == 0.03
     # with tracked games: scorecard and game-by-game tables; without: the hint
-    assert len(at.dataframe) == 2 or any("No finished tracked games" in i.value for i in at.info)
+    assert len(at.dataframe) == 2 or any("Nothing to score yet" in i.value for i in at.info)

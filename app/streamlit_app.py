@@ -3255,7 +3255,8 @@ def markets_page(client: NBAClient) -> None:
     card, lines = market_tables(client, edge)
     if card.empty:
         st.info(
-            "No finished tracked games yet. The tracker records prices every 15 minutes "
+            "Nothing to score yet: the scorecard needs finished games whose snapshots "
+            "recorded a model probability. The tracker records prices every 15 minutes "
             "(python -m nba_insights.markets snapshot)."
         )
     else:
@@ -3285,7 +3286,10 @@ def markets_page(client: NBAClient) -> None:
         )
     if not lines.empty:
         st.subheader("Game by game")
-        st.caption("Home-win probabilities. Edge = model minus closing price.")
+        st.caption(
+            "Home-win probabilities. Edge = model minus closing price. For upcoming "
+            "games the close is the latest snapshot so far and can still move."
+        )
         st.dataframe(
             lines,
             hide_index=True,
