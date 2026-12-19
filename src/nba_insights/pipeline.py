@@ -102,13 +102,28 @@ def retrain_due(manifest: dict[str, Any] | None, now: datetime, days: int) -> bo
     return now - datetime.fromisoformat(recorded) >= timedelta(days=days)
 
 
-def drift_report(client: NBAClient, model: GameOutcomeModel, reference: dict | None) -> dict:
-    """Live calibration of the shipped outcome model on the current season."""
+def drift_report(
+    client: NBAClient,
+    model: GameOutcomeModel,
+    reference: dict | None,
+    holdout_season: str | None = None,
+) -> dict:
+    """Live calibration of the shipped outcome model on the current season.
+
+    When the recorded holdout *is* the current season, its log loss already
+    covers the recent window, so the reference comes from this season's
+    earlier games instead (see ml.drift).
+    """
     season = current_season()
     if client.team_games(season).empty:
         return {"season": season, "drift": {"status": "no_games"}}
     matchups = build_matchups(client, [season], build_elo(client, [season]))
-    report = live_calibration(matchups, model.predict_proba(matchups), reference)
+    report = live_calibration(
+        matchups,
+        model.predict_proba(matchups),
+        reference,
+        reference_overlaps=holdout_season == season,
+    )
     return {"season": season, **report}
 
 
@@ -162,10 +177,13 @@ def run_pipeline(
     def do_drift() -> tuple[str, str]:
         if not OUTCOME_PATH.exists():
             return "skipped", "outcome model not trained"
-        reference = (
-            json.loads(METRICS_PATH.read_text()).get("outcome") if METRICS_PATH.exists() else None
+        metrics = json.loads(METRICS_PATH.read_text()) if METRICS_PATH.exists() else {}
+        report = drift_report(
+            client,
+            GameOutcomeModel.load(OUTCOME_PATH),
+            metrics.get("outcome"),
+            holdout_season=metrics.get("holdout_season"),
         )
-        report = drift_report(client, GameOutcomeModel.load(OUTCOME_PATH), reference)
         report["generated_at"] = now.isoformat(timespec="seconds")
         drift_path.parent.mkdir(parents=True, exist_ok=True)
         drift_path.write_text(json.dumps(report, indent=2) + "\n")
