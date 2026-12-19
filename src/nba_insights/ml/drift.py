@@ -171,6 +171,9 @@ def _verdict(
         "status": "drift" if drifting else "ok",
         "rule": rule,
         "recent_log_loss": recent["log_loss"],
+        # reference_log_loss is what the window was judged against;
+        # holdout_log_loss is kept as the same value for older readers.
+        "reference_log_loss": float(reference["log_loss"]),
         "holdout_log_loss": float(reference["log_loss"]),
         "threshold": threshold,
     }

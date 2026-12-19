@@ -1113,7 +1113,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v32" in service_worker.text
+    assert "nba-insights-shell-v33" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text
@@ -1335,3 +1335,30 @@ def test_drift_endpoint_reports_missing_then_the_latest_report(api, monkeypatch)
     body = api.get("/methodology/drift").json()
     assert body["status"] == "available"
     assert body["drift"]["status"] == "ok" and body["recent"]["n_games"] == 120
+
+
+def test_drift_endpoint_serves_a_generated_report_with_a_replaced_holdout(api, monkeypatch):
+    # A report as the pipeline writes it (live_calibration + season and
+    # generated_at), so the strict response schema sees every real field.
+    import numpy as np
+
+    from nba_insights.api.routers import methodology as methodology_router
+    from nba_insights.ml.drift import live_calibration
+
+    games = pd.DataFrame(
+        {
+            "GAME_DATE": pd.date_range("2026-10-20", periods=240, freq="6h"),
+            "home_win": np.tile([1, 0, 1], 80),
+        }
+    )
+    report = live_calibration(
+        games, pd.Series(np.full(240, 0.6)), {"log_loss": 0.63}, reference_overlaps=True
+    )
+    report |= {"season": "2026-27", "generated_at": "2026-12-19T11:06:35+00:00"}
+    monkeypatch.setattr(methodology_router, "get_drift_report", lambda: report)
+    response = api.get("/methodology/drift")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["reference"]["source"] == "season_before_recent_window"
+    assert body["holdout_reference"] == {"log_loss": 0.63}
+    assert body["drift"]["reference_log_loss"] == body["reference"]["log_loss"]

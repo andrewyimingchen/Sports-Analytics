@@ -457,10 +457,24 @@ class DriftReport(Schema):
     recent: Record | None = None
     weekly: Records | None = None
     calibration: Records | None = None
-    reference: Record | None = Field(default=None, description="Recorded holdout metrics.")
+    reference: Record | None = Field(
+        default=None,
+        description=(
+            "Metrics the recent window is judged against: the recorded holdout, or, when"
+            " that holdout is this same season (source season_before_recent_window), this"
+            " season's games before the window."
+        ),
+    )
+    holdout_reference: Record | None = Field(
+        default=None,
+        description="The recorded holdout metrics when they were replaced as the reference.",
+    )
     drift: Record | None = Field(
         default=None,
-        description="ok, drift, insufficient_games, no_reference, or no_games, with the rule.",
+        description=(
+            "ok, drift, insufficient_games, insufficient_reference, no_reference, or"
+            " no_games, with the rule."
+        ),
     )
 
 
