@@ -3227,6 +3227,84 @@ def draft_page(client: NBAClient) -> None:
     )
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def market_tables(_client: NBAClient, edge: float) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Scorecard and per-game lines from the tracker's snapshot log.
+
+    Personal research only: market prices and the injury-adjusted model
+    stay in this local console, never the public API/PWA.
+    """
+    from nba_insights import markets
+
+    return markets.report(_client, edge=edge), markets.game_report(_client)
+
+
+def markets_page(client: NBAClient) -> None:
+    st.caption(
+        "Internal research only. Kalshi and Polymarket game prices recorded by the "
+        "market tracker, scored against results. Not served by the public API or PWA."
+    )
+    edge = st.slider(
+        "Edge threshold (probability points)",
+        min_value=0.0,
+        max_value=0.10,
+        value=0.03,
+        step=0.01,
+        help="A game counts as a model pick when the model and the price differ by more.",
+    )
+    card, lines = market_tables(client, edge)
+    if card.empty:
+        st.info(
+            "Nothing to score yet: the scorecard needs finished games whose snapshots "
+            "recorded a model probability. The tracker records prices every 15 minutes "
+            "(python -m nba_insights.markets snapshot)."
+        )
+    else:
+        st.subheader("Model vs closing price")
+        st.caption(
+            "Lower log loss and Brier are better; beating the closing price on them is "
+            "the bar for a real edge. CLV: average line move toward the model's side "
+            "between open and close. ROI: flat bets on the model's side at the closing "
+            "ask, before exchange fees. MODEL_INJ is injury-adjusted and covers only "
+            "games the official report covered."
+        )
+        st.dataframe(
+            card,
+            hide_index=True,
+            width="stretch",
+            column_config={
+                col: st.column_config.NumberColumn(format="%.3f")
+                for col in (
+                    "MODEL_LOG_LOSS",
+                    "MARKET_LOG_LOSS",
+                    "MODEL_BRIER",
+                    "MARKET_BRIER",
+                    "CLV_MEAN",
+                )
+            }
+            | {"ROI": st.column_config.NumberColumn(format="percent")},
+        )
+    if not lines.empty:
+        st.subheader("Game by game")
+        st.caption(
+            "Home-win probabilities. Edge = model minus closing price. For upcoming "
+            "games the close is the latest snapshot so far and can still move."
+        )
+        st.dataframe(
+            lines,
+            hide_index=True,
+            width="stretch",
+            column_config={
+                col: st.column_config.NumberColumn(format="%.2f")
+                for col in ("OPEN_PRICE", "CLOSE_PRICE", "CLOSE_MODEL", "CLOSE_MODEL_INJ")
+            }
+            | {
+                "MODEL_EDGE": st.column_config.NumberColumn(format="%+.2f"),
+                "HOME_WIN": st.column_config.NumberColumn(format="%d"),
+            },
+        )
+
+
 def methodology_page(client: NBAClient) -> None:
     import methodology
 
@@ -3292,6 +3370,9 @@ def main() -> None:
         title="Season outlook",
         icon="🗓️",
         url_path="season",
+    )
+    PAGES["markets"] = st.Page(
+        lambda: markets_page(client), title="Markets", icon="💹", url_path="markets"
     )
     PAGES["methodology"] = st.Page(
         lambda: methodology_page(client), title="Methodology", icon="📐", url_path="methodology"

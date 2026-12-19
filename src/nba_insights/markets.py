@@ -39,6 +39,7 @@ from nba_insights.analysis.injuries import EASTERN, injury_checkpoints
 from nba_insights.analysis.markets import (
     MODELS,
     SNAPSHOT_COLUMNS,
+    game_lines,
     market_scorecard,
     match_prices,
     opening_closing,
@@ -223,6 +224,15 @@ def report(client: NBAClient, season: str | None = None, edge: float = 0.03) -> 
     cards = [market_scorecard(lines, games, edge=edge, model=model) for model in MODELS]
     scored = [card for card in cards if not card.empty]
     return pd.concat(scored, ignore_index=True) if scored else pd.DataFrame()
+
+
+def game_report(client: NBAClient, season: str | None = None) -> pd.DataFrame:
+    """Per-game open/close prices beside the model (see analysis.markets.game_lines)."""
+    season = season or calendar_season()
+    snapshots = load_snapshots(client, season)
+    if snapshots.empty:
+        return game_lines(pd.DataFrame(), pd.DataFrame())
+    return game_lines(opening_closing(snapshots), schedule_games(client.schedule(season)))
 
 
 def note_path(vault: Path, date: str) -> Path:
