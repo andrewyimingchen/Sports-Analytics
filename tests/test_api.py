@@ -17,6 +17,7 @@ from nba_insights.config import prediction_seasons
 from nba_insights.errors import UpstreamError
 from nba_insights.ml import GameOutcomeModel
 from nba_insights.ml.features import game_matchup_frame, team_form_features
+from nba_insights.ml.outcome import _contribution_rank
 from test_ml import synthetic_team_games
 
 ALICE = {"id": 1, "full_name": "Alice Hooper", "is_active": True}
@@ -584,9 +585,7 @@ def test_team_comparison_and_model_drivers(api_with_model):
         "Four factors",
     }
     assert body["teams"]["T1"]["rotation"]
-    assert body["drivers"] == sorted(
-        body["drivers"], key=lambda row: abs(row["log_odds_contribution"]), reverse=True
-    )
+    assert body["drivers"] == sorted(body["drivers"], key=_contribution_rank, reverse=True)
     assert all(row["favors"] in {"T1", "T4", "neutral"} for row in body["drivers"])
     assert "home=T1" in body["share_url"]
     assert body["export_filename"].endswith(".json")

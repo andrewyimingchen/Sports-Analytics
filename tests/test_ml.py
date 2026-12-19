@@ -22,6 +22,7 @@ from nba_insights.ml.features import (
     team_form_snapshot,
     upcoming_games,
 )
+from nba_insights.ml.outcome import _contribution_rank
 
 
 def synthetic_team_games(
@@ -150,9 +151,33 @@ def test_outcome_explanation_reconstructs_model_logit():
 
     assert probability == pytest.approx(1 / (1 + np.exp(-explained_logit)))
     assert {row["feature"] for row in explanation} == {*OUTCOME_FEATURES, "model_intercept"}
-    assert explanation == sorted(
-        explanation, key=lambda row: abs(row["log_odds_contribution"]), reverse=True
-    )
+    assert explanation == sorted(explanation, key=_contribution_rank, reverse=True)
+
+
+def test_outcome_explanation_breaks_float_noise_ties_by_feature_order():
+    # Synthetic form features are perfectly correlated, so several features
+    # tie to ~15 digits; float noise between pandas versions must not
+    # reorder them. Ties keep OUTCOME_FEATURES order.
+    matchups = game_matchup_frame(team_form_features(synthetic_team_games(60), window=5))
+    model = GameOutcomeModel().fit(matchups)
+    explanation = model.explain(matchups.iloc[[-1]])
+    top = [row for row in explanation if row["feature"] != "model_intercept"]
+    tied = [
+        row["feature"]
+        for row in top
+        if f"{abs(row['log_odds_contribution']):.12g}"
+        == f"{abs(top[0]['log_odds_contribution']):.12g}"
+    ]
+    assert len(tied) >= 2, "fixture no longer produces a near-tie"
+    assert tied == [feature for feature in OUTCOME_FEATURES if feature in tied]
+
+    noisy = model.explain(matchups.iloc[[-1]])
+    for row in noisy:
+        if row["feature"] in tied:
+            row["log_odds_contribution"] *= 1 + 1e-15 * (OUTCOME_FEATURES.index(row["feature"]) - 7)
+    assert [r["feature"] for r in sorted(noisy, key=_contribution_rank, reverse=True)][
+        : len(tied)
+    ] == tied
 
 
 def test_snapshot_and_matchup_features():
