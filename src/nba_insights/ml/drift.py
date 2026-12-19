@@ -12,6 +12,15 @@ wolf or misses real degradation. The recent window alerts when its mean log
 loss exceeds the holdout's by more than ``z`` standard errors of the
 per-game losses, and only once it has ``min_games`` games.
 
+The reference must not contain the games it is compared with. Once the
+current season is long enough, training makes it the holdout, so the
+recorded holdout log loss already includes the recent window and would
+follow any decline. Then (``reference_overlaps=True``) the reference is
+this season's games *before* the recent window instead: the shipped model
+never trained on them, and they are disjoint from the window being judged.
+Both sides are then estimates, so the margin uses the standard error of
+their difference.
+
 Pure functions: DataFrames and dicts in, dicts out.
 """
 
@@ -60,12 +69,15 @@ def live_calibration(
     recent_days: int = RECENT_DAYS,
     min_games: int = MIN_GAMES,
     z: float = Z,
+    reference_overlaps: bool = False,
 ) -> dict[str, Any]:
     """Season-to-date, weekly, and recent-window calibration plus a drift verdict.
 
     *games* needs GAME_DATE and home_win (one row per completed game, pre-game
     features); *probabilities* are the model's home-win probabilities for the
     same rows. *reference* is the recorded holdout metrics (needs log_loss).
+    Set *reference_overlaps* when that holdout is this same season: the
+    reference then comes from this season's games before the recent window.
     """
     frame = pd.DataFrame(
         {
@@ -101,11 +113,35 @@ def live_calibration(
             )
 
     recent = frame
+    earlier = frame.iloc[0:0]
     if as_of is not None:
-        recent = frame[frame["date"] > pd.Timestamp(as_of) - pd.Timedelta(days=recent_days)]
+        window_start = pd.Timestamp(as_of) - pd.Timedelta(days=recent_days)
+        recent = frame[frame["date"] > window_start]
+        earlier = frame[frame["date"] <= window_start]
     recent_summary = _summary(recent["y"].to_numpy(), recent["p"].to_numpy())
 
-    verdict = _verdict(recent_summary, reference, min_games=min_games, z=z)
+    holdout_reference = None
+    if reference_overlaps:
+        holdout_reference = reference
+        reference = {
+            "source": "season_before_recent_window",
+            **_summary(earlier["y"].to_numpy(), earlier["p"].to_numpy()),
+        }
+        if reference["n_games"] < min_games:
+            verdict = {
+                "status": "insufficient_reference",
+                "rule": f"reference needs {min_games}+ games before the recent window",
+                "games": reference["n_games"],
+                "needed": min_games,
+            }
+        else:
+            verdict = _verdict(recent_summary, reference, min_games=min_games, z=z)
+            verdict["rule"] = (
+                f"recent log loss > log loss on this season's games before the window"
+                f" + {z:g} standard errors of the difference, once {min_games}+ games"
+            )
+    else:
+        verdict = _verdict(recent_summary, reference, min_games=min_games, z=z)
     return {
         "as_of": None if as_of is None else pd.Timestamp(as_of).date().isoformat(),
         "season_to_date": _summary(frame["y"].to_numpy(), frame["p"].to_numpy()),
@@ -113,6 +149,7 @@ def live_calibration(
         "weekly": weekly,
         "calibration": bins,
         "reference": reference,
+        "holdout_reference": holdout_reference,
         "drift": verdict,
     }
 
@@ -130,12 +167,20 @@ def _verdict(
             "games": recent.get("n_games", 0),
             "needed": min_games,
         }
-    threshold = float(reference["log_loss"]) + z * float(recent["log_loss_se"])
+    se = float(recent["log_loss_se"])
+    if reference.get("source") == "season_before_recent_window" and reference.get("log_loss_se"):
+        # Both sides are samples of this season: judge the difference by the
+        # standard error of a difference of two disjoint means.
+        se = math.sqrt(se**2 + float(reference["log_loss_se"]) ** 2)
+    threshold = float(reference["log_loss"]) + z * se
     drifting = float(recent["log_loss"]) > threshold
     return {
         "status": "drift" if drifting else "ok",
         "rule": rule,
         "recent_log_loss": recent["log_loss"],
+        # reference_log_loss is what the window was judged against;
+        # holdout_log_loss is kept as the same value for older readers.
+        "reference_log_loss": float(reference["log_loss"]),
         "holdout_log_loss": float(reference["log_loss"]),
         "threshold": threshold,
     }
