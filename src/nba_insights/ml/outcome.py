@@ -80,7 +80,11 @@ class GameOutcomeModel:
                 "odds_multiplier": float(np.exp(estimator.intercept_[0])),
             }
         )
-        return sorted(rows, key=lambda row: abs(row["log_odds_contribution"]), reverse=True)
+        # Largest first. Magnitudes equal to 12 significant digits count as
+        # ties and keep OUTCOME_FEATURES order (sorted is stable), so the
+        # order shown never hinges on floating-point noise between library
+        # versions.
+        return sorted(rows, key=_contribution_rank, reverse=True)
 
     def evaluate(self, matchups: pd.DataFrame) -> dict:
         y = matchups["home_win"]
@@ -102,3 +106,7 @@ class GameOutcomeModel:
     @classmethod
     def load(cls, path: str | Path) -> GameOutcomeModel:
         return cls(pipeline=joblib.load(path))
+
+
+def _contribution_rank(row: dict) -> float:
+    return float(f"{abs(row['log_odds_contribution']):.12g}")
