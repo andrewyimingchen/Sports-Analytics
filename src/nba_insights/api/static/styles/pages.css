@@ -218,7 +218,27 @@ input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px r
   cursor: pointer; font: inherit; }
 .entity-link:hover, .entity-link:focus-visible { color: var(--orange-2); text-decoration: underline;
   text-underline-offset: 3px; }
-.slate-card { width: 100%; padding: 20px; text-align: left; cursor: pointer; }
+/* League pulse */
+.pulse-head { position: relative; isolation: isolate; padding: 42px 0 28px; }
+.pulse-court { position: absolute; z-index: -1; top: 0; right: 0; height: 100%; width: 48%;
+  color: var(--orange); opacity: .74; background: radial-gradient(ellipse, #ff5c351a, transparent 70%);
+  mask-image: linear-gradient(transparent, black 22%, black 66%, transparent); }
+.pulse-head .section-title { font-size: clamp(42px, 6vw, 80px); }
+.pulse-head .section-title span { color: var(--orange); }
+.pulse-filters { display: flex; align-items: center; gap: 18px; margin-top: 25px; }
+#pulse-season { width: 116px; padding: 12px 30px 12px 14px; background: var(--panel); font: 500 13px var(--mono); }
+#pulse-context { font-size: 11px; gap: 4px 18px; }
+.pulse-slate h2 { margin: 0 0 10px; font: 600 19px var(--display); text-transform: uppercase; }
+.pulse-slate h2 small { margin-left: 8px; color: var(--muted); font: 10px var(--mono); }
+.pulse-slate .game-strip { gap: 12px; padding: 4px 3px 12px; margin: 0 -3px 12px;
+  scroll-snap-type: x proximity; scrollbar-color: var(--line) transparent; scrollbar-width: thin; }
+.slate-card { flex: 0 0 190px; scroll-snap-align: start; padding: 14px 16px; text-align: left;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.slate-card span { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 11px var(--mono); }
+.slate-card b { display: block; margin: 5px 0 9px; font: 600 20px var(--display); }
+.slate-card small { color: var(--muted); }
+.slate-card i { flex: 1; height: 4px; border-radius: 3px;
+  background: linear-gradient(to right, var(--orange-2) var(--away), var(--blue) var(--away)); }
 .slate-card:hover, .slate-card:focus-visible { border-color: var(--orange); }
 .more-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
 .more-card { min-height: 170px; padding: 24px; border: 1px solid var(--line-soft);
@@ -236,12 +256,21 @@ input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px r
 .leader-title { padding: 18px 20px; border-bottom: 1px solid var(--line-soft); display: flex;
   align-items: center; justify-content: space-between; font: 600 17px var(--display); text-transform: uppercase; }
 .leader-title span { color: var(--orange); font: 9px var(--mono); }
-.leader-row { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center;
-  padding: 12px 19px; border-bottom: 1px solid var(--line-soft); font-size: 11px; }
-.leader-row:last-child { border: 0; }.leader-rank { color: var(--muted-2); font: 9px var(--mono); }
-.leader-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.leader-name small { display: block; color: var(--muted-2); font: 8px var(--mono); margin-top: 2px; }
-.leader-value { font: 600 19px var(--display); color: var(--orange-2); }
+h2.leader-title { margin: 0; font-size: 20px; padding: 15px 18px;
+  background: linear-gradient(110deg, var(--panel-2), transparent); }
+h2.leader-title span { color: var(--muted); font-size: 11px; letter-spacing: .07em; }
+.leader-row { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; gap: 10px; align-items: center;
+  padding: 11px 18px; border-bottom: 1px solid var(--line-soft); font-size: 13px; font-weight: 600; }
+.leader-row:last-child { border: 0; }
+.leader-rank { color: var(--muted); text-align: center; font: 11px var(--mono); }
+.leader-name { overflow-wrap: anywhere; }
+.leader-name small { display: block; color: var(--muted); font: 10px var(--mono); margin-top: 3px; }
+.leader-value { font: 500 17px var(--mono); }
+.leader-title + .leader-row { background: linear-gradient(95deg, #ff5c3517, transparent); }
+.leader-title + .leader-row .leader-rank { background: var(--orange); border-radius: 6px; color: var(--night);
+  line-height: 24px; font-weight: 500; }
+.leader-title + .leader-row .leader-value { color: var(--orange-2); }
+.leader-row:focus-within, .leader-row:hover { background-color: var(--panel-2); }
 .form-board { margin-top: 15px; background: var(--panel); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 23px; }
 .form-board-head { display: flex; justify-content: space-between; align-items: end; margin-bottom: 20px; }
 .form-board-head h2 { margin: 0; font: 600 23px var(--display); text-transform: uppercase; }

@@ -441,6 +441,60 @@ def test_forecast_tables_expose_every_team_in_order(page, base_url):
     assert teams == ["T3", "T1", "T2", "T4"]  # sorted by title probability
 
 
+def test_pulse_long_slate_scrolls_and_opens_matchup(page, base_url):
+    def supply_games(route):
+        response = route.fetch()
+        payload = response.json()
+        game = {"away": "T1", "home": "T2", "home_win_prob": 0.615, "tipoff": "2026-12-18T01:00Z"}
+        payload.update(next_slate=[game] * 12, degraded=[])
+        route.fulfill(response=response, json=payload)
+
+    page.route("**/league/pulse?*", supply_games)
+    _open(page, base_url, "pulse")
+    strip = page.locator(".game-strip")
+    assert strip.evaluate("el => el.scrollWidth > el.clientWidth")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    last = strip.get_by_role("button").last
+    assert "38%" in last.text_content() and "62%" in last.text_content()
+    last.click()
+    page.wait_for_selector("#page-matchup.active")
+    assert page.input_value("#away") == "T1"
+    assert page.input_value("#home") == "T2"
+
+
+def test_pulse_ignores_a_superseded_season_response(page, base_url):
+    _open(page, base_url, "pulse")
+    page.wait_for_selector("#pulse-content .leader-card")
+    seasons = page.eval_on_selector_all("#pulse-season option", "els => els.map(e => e.value)")
+    assert len(seasons) >= 2
+    first, other = seasons[0], seasons[1]
+    held = []
+
+    def hold_other_season(route):
+        if f"season={other}" in route.request.url:
+            held.append(route)  # answered later, after the newer pick rendered
+        else:
+            route.continue_()
+
+    # context.route: by now the service worker controls the page, and its
+    # fetches bypass page.route
+    page.context.route("**/league/pulse?*", hold_other_season)
+    page.select_option("#pulse-season", other)
+    page.select_option("#pulse-season", first)
+    page.wait_for_selector("#pulse-content .leader-card")
+    assert len(held) == 1
+
+    response = held[0].fetch()
+    payload = response.json()
+    for rows in payload["leaders"].values():
+        for row in rows:
+            row["PLAYER_NAME"] = "Stale Season"
+    held[0].fulfill(response=response, json=payload)
+    page.wait_for_timeout(300)
+    assert page.input_value("#pulse-season") == first
+    assert "Stale Season" not in page.inner_text("#pulse-content")
+
+
 def _flow_pulse(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector("#pulse-content .leader-card")
