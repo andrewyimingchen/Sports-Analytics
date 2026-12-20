@@ -877,6 +877,7 @@ def test_points_record_scores_the_projection_log(api, monkeypatch):
     assert keys == ["predictions/points/2026-27"]
     assert body["last_day"]["players"] == 2 and body["did_not_play"] == 1
     assert body["stale"] is True and body["data_as_of"].startswith("2026-12-20")
+    assert body["last_logged_at"].startswith("2026-12-20T23:00")
 
 
 def test_points_record_without_a_log(api, monkeypatch):

@@ -164,9 +164,16 @@ def points_model_record(client: Client, season: str | None = None) -> dict:
     else:
         record = points_record(log, client.player_games(selected), client.schedule(selected))
         freshness = cache_freshness(client, f"game_finder/P/{selected}", selected)
+    last_logged = (
+        pd.Timestamp(log["LOGGED_AT"].max()).isoformat()
+        if log is not None and not log.empty
+        else None
+    )
     return {
         "season": selected,
         **record,
+        "last_logged_at": last_logged,
+        "current_season": selected == calendar_season(),
         "data_as_of": freshness["fetched_at"] if freshness else None,
         "stale": bool(freshness and freshness["stale"]),
         "note": (

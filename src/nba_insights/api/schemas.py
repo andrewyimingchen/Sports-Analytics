@@ -201,6 +201,8 @@ class PointsRecord(Schema):
     season_to_date: PointsRecordSummary
     did_not_play: int = Field(description="Projected rotation players who didn't play.")
     results_pending: int = Field(description="Final games not yet in the player game log.")
+    last_logged_at: str | None = Field(description="Newest logged projection for any game.")
+    current_season: bool
     data_as_of: str | None = Field(description="When the player game log was fetched.")
     stale: bool
     note: str

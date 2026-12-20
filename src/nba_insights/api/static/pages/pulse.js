@@ -84,6 +84,10 @@ function pointsRecordHTML(points) {
   if (points.did_not_play) facts.push(`${points.did_not_play} projected rotation players didn't play`);
   const misses = day.results.slice(0, 3).map(player => `${escapeHTML(surname(player.player))} ${fmt(player.projected_points, 1)} → ${player.points}`).join(" · ");
   const notices = [];
+  const lastLogged = points.last_logged_at ? new Date(points.last_logged_at) : null;
+  if (points.current_season && lastLogged && Date.now() - lastLogged.getTime() > TRACK_STALE_MS) {
+    notices.push(`No projection logged since ${lastLogged.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, so later games aren't scored.`);
+  }
   if (points.stale && points.data_as_of) notices.push(`Box scores are from ${new Date(points.data_as_of).toLocaleDateString(undefined, { month: "short", day: "numeric" })}: the latest refresh failed.`);
   if (points.results_pending) notices.push(`${points.results_pending} finished ${points.results_pending === 1 ? "game isn't" : "games aren't"} in the box scores yet.`);
   return `<div class="track-points">
@@ -101,10 +105,8 @@ function pointsRecordHTML(points) {
 async function loadTrackRecord(request, season) {
   try {
     const query = `season=${encodeURIComponent(season)}`;
-    const [data, points] = await Promise.all([
-      api(`/league/track-record?${query}`),
-      api(`/league/points-record?${query}`).catch(() => null), // optional block
-    ]);
+    const pointsRequest = api(`/league/points-record?${query}`).catch(() => null); // optional block
+    const data = await api(`/league/track-record?${query}`);
     const slot = document.querySelector("#pulse-content .track-record-slot");
     if (request !== pulseRequest || !slot || !data.last_day) return;
     const pct = summary => summary.accuracy == null ? "" : ` · ${fmt(summary.accuracy * 100, 0)}%`;
@@ -130,8 +132,12 @@ async function loadTrackRecord(request, season) {
       </div>
       <ul class="track-games" aria-label="Picks on ${escapeHTML(trackDate(day.date))}">${day.results.map(trackPick).join("")}</ul>
       ${stale}<p class="track-note">${escapeHTML(data.note)}${escapeHTML(skipped)}</p>
-      ${pointsRecordHTML(points)}
+      <div class="track-points-slot"></div>
     </section>`;
+    // filled in on its own: a slow points request never holds back the win record
+    const points = await pointsRequest;
+    const pointsSlot = slot.querySelector(".track-points-slot");
+    if (request === pulseRequest && pointsSlot) pointsSlot.innerHTML = pointsRecordHTML(points);
   } catch { /* the rest of the pulse page stands on its own */ }
 }
 async function loadPulse() {

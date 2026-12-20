@@ -743,6 +743,8 @@ def _points_record(**extra):
         "season_to_date": {"players": 40, **summary},
         "did_not_play": 3,
         "results_pending": 0,
+        "last_logged_at": None,
+        "current_season": True,
         "data_as_of": "2026-12-21T11:00:00+00:00",
         "stale": False,
         "note": "Each rotation player's last projection logged before tip-off.",
@@ -756,7 +758,8 @@ def test_pulse_track_record_includes_points_projections(page, base_url):
         "**/league/track-record?*", lambda route: route.fulfill(json=_track_record(now))
     )
     page.context.route(
-        "**/league/points-record?*", lambda route: route.fulfill(json=_points_record())
+        "**/league/points-record?*",
+        lambda route: route.fulfill(json=_points_record(last_logged_at=now)),
     )
     _open(page, base_url, "pulse")
     block = page.wait_for_selector(".track-points")
@@ -778,11 +781,16 @@ def test_pulse_points_block_is_optional_and_says_when_box_scores_lag(page, base_
     )
     page.context.route(
         "**/league/points-record?*",
-        lambda route: route.fulfill(json=_points_record(stale=True, results_pending=2)),
+        lambda route: route.fulfill(
+            json=_points_record(
+                stale=True, results_pending=2, last_logged_at="2026-12-08T23:45:00+00:00"
+            )
+        ),
     )
     _open(page, base_url, "pulse")
     notes = page.wait_for_selector(".track-points").inner_text()
     assert "the latest refresh failed" in notes and "2 finished games aren't" in notes
+    assert "No projection logged since" in notes
 
     # a failing points endpoint leaves the win record in place
     page.context.unroute("**/league/points-record?*")
@@ -793,6 +801,18 @@ def test_pulse_points_block_is_optional_and_says_when_box_scores_lag(page, base_
     page.wait_for_selector(".track-record")
     page.wait_for_timeout(200)
     assert page.locator(".track-points").count() == 0
+
+
+def test_pulse_win_record_does_not_wait_for_points(page, base_url):
+    now = page.evaluate("new Date().toISOString()")
+    page.context.route(
+        "**/league/track-record?*", lambda route: route.fulfill(json=_track_record(now))
+    )
+    held = []
+    page.context.route("**/league/points-record?*", held.append)  # never answered
+    _open(page, base_url, "pulse")
+    page.wait_for_selector(".track-record .track-stats", timeout=5000)
+    assert page.locator(".track-points").count() == 0 and held
 
 
 def test_pulse_without_a_track_record_shows_no_panel(page, base_url):
