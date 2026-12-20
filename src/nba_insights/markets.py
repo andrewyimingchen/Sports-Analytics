@@ -125,6 +125,61 @@ def model_probabilities(
     return probs
 
 
+LOG_AHEAD = pd.Timedelta(hours=36)  # project games tipping within this
+
+
+def log_projections(client: NBAClient, now: pd.Timestamp | None = None) -> int:
+    """Re-project every upcoming game's rotations and update the projection log.
+
+    Games tipping within :data:`LOG_AHEAD` get each side's top-five rotation
+    projected by the points model (no injury inputs); their rows replace the
+    previous run's until tip-off (see ml.projections.merge_projection_log).
+    Returns the number of player rows written this run. A missing model or
+    data source costs only this log, never the price snapshot.
+    """
+    from nba_insights.api.shared import snapshot_for_day, today
+    from nba_insights.ml.performance import PlayerPointsModel
+    from nba_insights.ml.projections import (
+        merge_projection_log,
+        project_rotation,
+        projection_key,
+        projection_rows,
+    )
+    from nba_insights.ml.train import POINTS_PATH
+
+    now = now or pd.Timestamp.now("UTC")
+    season = calendar_season()
+    games = schedule_games(client.schedule(season))
+    upcoming = games[(games["TIP_UTC"] > now) & (games["TIP_UTC"] <= now + LOG_AHEAD)]
+    if upcoming.empty:
+        return 0
+    try:
+        model = PlayerPointsModel.load(POINTS_PATH)
+        snapshot = snapshot_for_day(today(), client)
+        season_games = client.player_games(season)
+    except _MODEL_ERRORS as error:
+        logger.warning("points projections unavailable: %s", reason_for(error))
+        return 0
+
+    rows: list[dict] = []
+    for game in upcoming.to_dict("records"):
+        home, away = game["HOME"], game["AWAY"]
+        if home not in snapshot.index or away not in snapshot.index:
+            continue
+        for team, opponent, is_home in ((home, away, True), (away, home, False)):
+            players = project_rotation(
+                season_games, team, snapshot.loc[opponent], is_home, model, top=5
+            )
+            rows.extend(projection_rows(game, team, opponent, is_home, players))
+    if not rows:
+        return 0
+    fresh = pd.DataFrame(rows).assign(LOGGED_AT=now)
+    key = projection_key(season)
+    client.cache.put(key, merge_projection_log(client.cache.get(key), fresh, now))
+    logger.info("logged %d player projections for %d games", len(rows), fresh["GAME_ID"].nunique())
+    return len(rows)
+
+
 def first_tip_today(games: pd.DataFrame, now: pd.Timestamp) -> pd.Timestamp | None:
     """Earliest tip-off on today's (US Eastern) slate, or None on an off day."""
     today = now.tz_convert(EASTERN).strftime("%Y-%m-%d")
@@ -381,6 +436,10 @@ def main() -> None:
         return
     if args.command == "snapshot":
         recorded, failures = take_snapshot(client)
+        try:
+            log_projections(client)
+        except _MODEL_ERRORS as error:
+            logger.warning("points projections not logged: %s", reason_for(error))
         sys.exit(1 if failures and not recorded else 0)
 
     card = report(client, season=args.season, edge=args.edge)

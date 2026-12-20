@@ -6,7 +6,7 @@ import json
 import logging
 import zlib
 from functools import lru_cache
-from typing import Annotated, Any
+from typing import Annotated
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -52,10 +52,9 @@ from nba_insights.ml import blended_lineup_estimate, sim_summary, simulate_match
 from nba_insights.ml.features import (
     STAT_LINE,
     matchup_features,
-    player_next_game_features,
-    rotation_players,
     stat_baseline_col,
 )
+from nba_insights.ml.projections import project_points, project_rotation
 from nba_insights.serve import league_with_ratings
 
 logger = logging.getLogger(__name__)
@@ -529,28 +528,6 @@ def _histogram(values: pd.Series, bins: int) -> list[dict]:
     ]
 
 
-def _project_points(
-    rows: pd.DataFrame,
-    opponent_form: pd.Series,
-    home: bool,
-    model,
-    own_missing_min: float | None,
-) -> tuple[pd.DataFrame, pd.Series, float, tuple[float, float] | None]:
-    """Next-game features, stat line, points, and 80% interval for one player."""
-    kwargs = {} if own_missing_min is None else {"own_missing_min": own_missing_min}
-    features = player_next_game_features(
-        rows,
-        home=home,
-        opp_form_net=float(opponent_form["form_net"]),
-        opp_form_drtg=float(opponent_form["form_drtg"]),
-        opp_form_pace=float(opponent_form["form_pace"]),
-        **kwargs,
-    )
-    line = model.predict_line(features).iloc[0]
-    prediction = float(line["PTS"])
-    return features, line, prediction, model.interval(prediction)
-
-
 @router.get(
     "/predict/player/{player_id}",
     response_model=schemas.PlayerPointsProjection,
@@ -574,7 +551,7 @@ def predict_player_points(
     rows = season_games[season_games["PLAYER_ID"] == player_id]
     if rows.empty:
         raise HTTPException(404, "no current-season games for this player")
-    features, line, prediction, interval = _project_points(
+    features, line, prediction, interval = project_points(
         rows, snapshot.loc[opponent], home, model, own_missing_min
     )
     # 10-game averages: the baseline each stat's model must beat, and the
@@ -634,24 +611,15 @@ def predict_matchup_players(
         ("home", home, away, home_missing_min),
         ("away", away, home, away_missing_min),
     ):
-        players: list[dict[str, Any]] = []
-        for player_id, minutes in rotation_players(season_games, team, top=top).items():
-            rows = season_games[season_games["PLAYER_ID"] == player_id]
-            features, line, prediction, interval = _project_points(
-                rows, snapshot.loc[opponent], side == "home", model, missing
-            )
-            players.append(
-                {
-                    "player_id": int(player_id),
-                    "player": str(rows.sort_values("GAME_DATE")["PLAYER_NAME"].iloc[-1]),
-                    "minutes_recent": float(minutes),
-                    "projected_points": prediction,
-                    "interval_80": list(interval) if interval else None,
-                    "projected_line": {stat: float(value) for stat, value in line.items()},
-                    "last_10": float(features["pts_r10"].iloc[0]),
-                }
-            )
-        players.sort(key=lambda player: float(player["projected_points"]), reverse=True)
+        players = project_rotation(
+            season_games,
+            team,
+            snapshot.loc[opponent],
+            side == "home",
+            model,
+            top=top,
+            own_missing_min=missing,
+        )
         sides[side] = {
             "team": team,
             "opponent": opponent,
