@@ -20,8 +20,12 @@ async function fetchMeta(){
   metaData=await api("/meta");
   const options=metaData.seasons.map(season=>`<option value="${escapeHTML(season)}">${escapeHTML(season)}</option>`).join("");
   ["pulse-season","explore-season","games-season","tracking-season"].forEach(id=>{if($(id))$(id).innerHTML=options;});
-  const forecastOptions=(metaData.prediction_seasons||[metaData.current_season]).map((season,index)=>`<option value="${escapeHTML(season)}" ${index?"selected":""}>${escapeHTML(season)}${index?" · preseason projection":""}</option>`).join("");
-  ["prediction-season","outlook-season"].forEach(id=>{if($(id))$(id).innerHTML=forecastOptions;});
+  // Outlook opens on next season (its roster and player projections exist only there);
+  // game predictions open on the current season until it's over (default_prediction_season).
+  const forecastSeasons=metaData.prediction_seasons||[metaData.current_season];
+  const forecastOptions=pick=>forecastSeasons.map((season,index)=>`<option value="${escapeHTML(season)}" ${season===pick?"selected":""}>${escapeHTML(season)}${index?" · preseason projection":""}</option>`).join("");
+  if($("outlook-season"))$("outlook-season").innerHTML=forecastOptions(forecastSeasons.at(-1));
+  if($("prediction-season"))$("prediction-season").innerHTML=forecastOptions(metaData.default_prediction_season||forecastSeasons[0]);
   const askEnabled=Boolean(metaData.capabilities?.ask_ai);
   $("more-ask").classList.toggle("hidden",!askEnabled);
   if(!askEnabled){

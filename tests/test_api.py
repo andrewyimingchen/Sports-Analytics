@@ -890,6 +890,25 @@ def test_points_record_without_a_log(api, monkeypatch):
     assert body["last_day"] is None and body["stale"] is False
 
 
+def test_meta_defaults_predictions_to_the_current_season_until_it_is_over(api, monkeypatch):
+    from nba_insights.config import prediction_seasons
+
+    current, upcoming = prediction_seasons()
+    stored = {}
+
+    class Cache:
+        def get(self, key):
+            return stored.get(key)
+
+    monkeypatch.setattr(FakeNBAClient, "cache", Cache(), raising=False)
+    # no cached schedule: stay on the current season
+    assert api.get("/meta").json()["default_prediction_season"] == current
+    stored[f"schedule/{current}"] = pd.DataFrame({"gameStatus": [3, 3, 1]})
+    assert api.get("/meta").json()["default_prediction_season"] == current
+    stored[f"schedule/{current}"] = pd.DataFrame({"gameStatus": [3, 3, 3]})
+    assert api.get("/meta").json()["default_prediction_season"] == upcoming
+
+
 def test_season_prediction_tables(api, monkeypatch):
     table = pd.DataFrame(
         {
@@ -1262,7 +1281,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v38" in service_worker.text
+    assert "nba-insights-shell-v39" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text
