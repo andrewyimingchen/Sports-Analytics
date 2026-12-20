@@ -824,6 +824,37 @@ def test_matchup_players_reports_a_stale_player_log(api_with_models, monkeypatch
     assert seen == [f"game_finder/P/{current_season()}", f"game_finder/T/{current_season()}"]
 
 
+def test_track_record_without_a_snapshot_log(api, monkeypatch):
+    class NoLog:
+        def get(self, key):
+            return None
+
+    monkeypatch.setattr(FakeNBAClient, "cache", NoLog(), raising=False)
+    body = api.get("/league/track-record").json()
+    assert body["last_day"] is None and body["season_to_date"]["games"] == 0
+    assert body["max_lead_hours"] == 36 and "no injury adjustment" in body["note"]
+
+
+def test_track_record_scores_logged_picks(api, monkeypatch):
+    from test_track_record import _schedule, _snapshots
+
+    keys = []
+
+    class Log:
+        def get(self, key):
+            keys.append(key)
+            return _snapshots()
+
+    monkeypatch.setattr(FakeNBAClient, "cache", Log(), raising=False)
+    monkeypatch.setattr(FakeNBAClient, "schedule", lambda self, season=None: _schedule())
+    body = api.get("/league/track-record", params={"season": "2026-27"}).json()
+    assert keys == ["markets/snapshots/2026-27"]
+    assert body["last_day"]["date"] == "2026-12-17"
+    assert [g["correct"] for g in body["last_day"]["results"]] == [True, False]
+    assert body["season_to_date"]["correct"] == 2 and body["logged_too_early"] == 1
+    assert "MODEL_HOME_PROB_INJ" not in str(body) and "0.01" not in str(body)
+
+
 def test_season_prediction_tables(api, monkeypatch):
     table = pd.DataFrame(
         {
@@ -1196,7 +1227,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v36" in service_worker.text
+    assert "nba-insights-shell-v37" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text

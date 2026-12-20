@@ -116,6 +116,50 @@ class SlateGame(Schema):
     home_win_prob: float
 
 
+class TrackRecordSummary(Schema):
+    games: int
+    correct: int
+    accuracy: float | None
+    log_loss: float | None
+    brier: float | None
+
+
+class TrackRecordGame(Schema):
+    game_id: str
+    away: str
+    home: str
+    tipoff: str
+    home_win_prob: float = Field(description="Last full-strength prediction logged before tip-off.")
+    away_score: int | None
+    home_score: int | None
+    home_win: bool
+    correct: bool
+    logged_at: str
+
+
+class TrackRecordDay(TrackRecordSummary):
+    date: str
+    results: list[TrackRecordGame]
+
+
+class TrackRecordRecent(TrackRecordSummary):
+    days: int
+
+
+class TrackRecord(Schema):
+    season: str
+    since: str | None = Field(description="Date of the first scored game.")
+    last_day: TrackRecordDay | None
+    recent: TrackRecordRecent
+    season_to_date: TrackRecordSummary
+    logged_too_early: int = Field(
+        description="Finished games left out: last prediction logged too long before tip-off."
+    )
+    last_logged_at: str | None = Field(description="Newest logged prediction for any game.")
+    max_lead_hours: float
+    note: str
+
+
 class LeaguePulse(Schema):
     season: str
     minimum_games: int

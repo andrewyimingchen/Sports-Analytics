@@ -40,6 +40,11 @@ SNAPSHOT_COLUMNS = [
 MODELS = {"MODEL": "MODEL_HOME_PROB", "MODEL_INJ": "MODEL_HOME_PROB_INJ"}
 
 
+def snapshot_key(season: str) -> str:
+    """Cache key of *season*'s snapshot log (written by nba_insights.markets)."""
+    return f"markets/snapshots/{season}"
+
+
 def schedule_games(schedule: pd.DataFrame) -> pd.DataFrame:
     """One row per game from the stats.nba.com season schedule.
 

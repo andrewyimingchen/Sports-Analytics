@@ -256,6 +256,21 @@ input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px r
   text-overflow: ellipsis; color: var(--paper); font: 11px var(--mono); }
 .slate-scorer-note { margin: -4px 0 14px; color: var(--muted); font: 10px var(--mono); }
 .slate-scorer-note.stale-note { color: var(--orange-2); }
+.track-record { margin: 0 0 22px; }
+.track-record h2 { margin: 0 0 12px; font: 600 22px var(--display); text-transform: uppercase; }
+.track-record h2 small { margin-left: 8px; color: var(--muted); font: 10px var(--mono); letter-spacing: .08em; }
+.track-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.track-stats div { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+.track-stats b { display: block; font: 600 26px var(--display); }
+.track-stats span { color: var(--muted); font: 11px var(--mono); }
+.track-games { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
+.track-games li { display: flex; align-items: baseline; gap: 6px; padding: 7px 11px; border: 1px solid var(--line);
+  border-radius: 999px; font: 12px var(--mono); }
+.track-games small { color: var(--muted); font-size: 11px; }
+.track-games .hit .track-mark { color: var(--lime); }
+.track-games .miss .track-mark { color: var(--red); }
+.track-note { margin: 0 0 6px; color: var(--muted); font: 10px var(--mono); }
+.track-note.stale-note { color: var(--orange-2); }
 .more-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
 .more-card { min-height: 170px; padding: 24px; border: 1px solid var(--line-soft);
   border-radius: var(--radius); background: var(--panel); color: var(--paper); text-align: left;

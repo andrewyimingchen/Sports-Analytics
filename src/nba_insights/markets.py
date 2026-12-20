@@ -45,6 +45,7 @@ from nba_insights.analysis.markets import (
     match_prices,
     opening_closing,
     schedule_games,
+    snapshot_key,
 )
 from nba_insights.analysis.slate_note import (
     NOTE_FOLDER,
@@ -67,10 +68,6 @@ MAX_PRICE_AGE = pd.Timedelta(minutes=10)
 
 # a missing/unreadable model artifact costs only the model column
 _MODEL_ERRORS: tuple[type[BaseException], ...] = (*EXPECTED_ERRORS, OSError)
-
-
-def snapshot_key(season: str) -> str:
-    return f"markets/snapshots/{season}"
 
 
 def load_snapshots(client: NBAClient, season: str | None = None) -> pd.DataFrame:

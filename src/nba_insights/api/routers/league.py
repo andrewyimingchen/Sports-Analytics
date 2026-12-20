@@ -16,6 +16,8 @@ from nba_insights.analysis import (
     per_minutes_table,
     tracking_table,
 )
+from nba_insights.analysis.markets import SNAPSHOT_COLUMNS, snapshot_key
+from nba_insights.analysis.track_record import MAX_LEAD, track_record
 from nba_insights.api import schemas
 from nba_insights.api.deps import Client, get_outcome_model
 from nba_insights.api.schemas import errors
@@ -26,7 +28,7 @@ from nba_insights.api.shared import (
     snapshot_for_day,
     today,
 )
-from nba_insights.config import current_season, seasons_since
+from nba_insights.config import calendar_season, current_season, seasons_since
 from nba_insights.errors import EXPECTED_ERRORS, FAILURES, reason_for
 from nba_insights.ml.features import (
     matchup_features,
@@ -142,6 +144,33 @@ _TRACKING_UNAVAILABLE = {
     "data_unavailable": "The tracking table came back without the columns this view needs.",
     "default": "This tracking table is temporarily unavailable.",
 }
+
+
+@router.get("/league/track-record", response_model=schemas.TrackRecord)
+def model_track_record(client: Client, season: str | None = None) -> dict:
+    """How the outcome model's logged pre-game picks turned out.
+
+    Scores the full-strength prediction the markets job logged before each
+    tip-off (see analysis.track_record), never a rerun of today's model.
+    """
+    selected = season or calendar_season()
+    cache = getattr(client, "cache", None)
+    snapshots = cache.get(snapshot_key(selected)) if cache is not None else None
+    if snapshots is None or snapshots.empty:
+        snapshots = pd.DataFrame(columns=SNAPSHOT_COLUMNS)
+        record = track_record(snapshots, pd.DataFrame())
+    else:
+        record = track_record(snapshots, client.schedule(selected))
+    hours = MAX_LEAD.total_seconds() / 3600
+    return {
+        "season": selected,
+        **record,
+        "max_lead_hours": hours,
+        "note": (
+            "Each game's last win chance logged before tip-off by the full-strength model "
+            f"(no injury adjustment), counted when logged within {hours:g} hours of the game."
+        ),
+    }
 
 
 @router.get(
