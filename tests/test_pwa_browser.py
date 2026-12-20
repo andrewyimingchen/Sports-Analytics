@@ -828,6 +828,32 @@ def test_pulse_without_a_track_record_shows_no_panel(page, base_url):
     assert page.locator(".track-record").count() == 0 and not errors
 
 
+def test_page_title_focus_ring_shows_for_keyboard_only(page, base_url):
+    _open(page, base_url, "pulse")
+    page.wait_for_selector(".pulse-slate, .leader-grid")
+    nav = ".desktop-nav" if page.viewport_size["width"] > 900 else ".mobile-nav"
+    page.click(f'{nav} [data-page="games"]')
+    page.wait_for_function("document.activeElement?.classList.contains('section-title')")
+    ring = "getComputedStyle(document.activeElement).outlineStyle"
+    assert page.evaluate(ring) == "none"  # moved focus after a click: no lime box
+    # a keyboard user: focus a nav link and press Enter
+    page.locator(f'{nav} [data-page="matchup"]').focus()
+    page.keyboard.press("Enter")
+    page.wait_for_function(
+        "document.activeElement?.closest('#page-matchup') && "
+        "document.activeElement.classList.contains('section-title')"
+    )
+    assert page.evaluate(ring) != "none"  # keyboard users still see where they are
+
+
+def test_matchup_season_opens_on_the_meta_default(page, base_url):
+    _open(page, base_url, "matchup")
+    page.wait_for_function("document.querySelector('#prediction-season').options.length > 1")
+    meta = page.evaluate("fetch('/meta').then(r => r.json())")
+    assert page.input_value("#prediction-season") == meta["default_prediction_season"]
+    assert page.input_value("#outlook-season") == meta["prediction_seasons"][-1]
+
+
 def _flow_pulse(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector("#pulse-content .leader-card")

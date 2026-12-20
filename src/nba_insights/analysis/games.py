@@ -18,7 +18,8 @@ def scoreboard(schedule: pd.DataFrame) -> pd.DataFrame:
     """One tidy row per game: ID, date, status, teams, score, winner, top scorer.
 
     *schedule* is the flattened ScheduleLeagueV2 frame. Rows are sorted by
-    date; WINNER is the tricode of the winning side (blank until Final);
+    date, then tip-off (TIPOFF, ISO UTC, when the schedule has it); WINNER
+    is the tricode of the winning side (blank until Final);
     TOP_SCORER is "First Last · pts" for finished games when available.
     Raises KeyError when a required column is missing.
     """
@@ -66,7 +67,16 @@ def scoreboard(schedule: pd.DataFrame) -> pd.DataFrame:
         ]
         out.loc[final, "TOP_SCORER"] = pd.Series(top, index=df.index)[final]
 
-    return out.sort_values("GAME_DATE").reset_index(drop=True)
+    # within a date, by real tip-off time (gameDateTimeUTC) when the schedule has it
+    tip = pd.to_datetime(
+        df.get("gameDateTimeUTC", pd.Series(pd.NaT, index=df.index)),
+        format="ISO8601",
+        utc=True,
+        errors="coerce",
+    )
+    out["TIPOFF"] = tip.map(lambda t: t.isoformat() if pd.notna(t) else None)
+    order = out.assign(_tip=tip).sort_values(["GAME_DATE", "_tip"], kind="stable").index
+    return out.loc[order].reset_index(drop=True)
 
 
 def _minutes(value: object) -> float | None:

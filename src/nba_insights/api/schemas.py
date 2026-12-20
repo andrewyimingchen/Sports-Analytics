@@ -103,6 +103,9 @@ class Meta(Schema):
     current_season: str
     seasons: list[str]
     prediction_seasons: list[str]
+    default_prediction_season: str = Field(
+        description="Where game predictions open: current season, or next once it's over."
+    )
     capabilities: Capabilities
 
 

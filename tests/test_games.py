@@ -173,3 +173,25 @@ def test_game_log_table_shapes_and_sorts():
     assert out["MIN"].iloc[1] == 34  # 34.4 rounded
     with pytest.raises(KeyError, match="PLUS_MINUS"):
         game_log_table(log.drop(columns=["PLUS_MINUS"]))
+
+
+def test_scoreboard_orders_a_day_by_tip_off():
+    schedule = pd.DataFrame(
+        {
+            "gameId": ["late", "early", "next"],
+            "gameDate": ["12/20/2026 00:00:00", "12/20/2026 00:00:00", "12/21/2026 00:00:00"],
+            "gameDateTimeUTC": [
+                "2026-12-21T01:00:00Z",
+                "2026-12-20T20:00:00Z",
+                "2026-12-22T00:00:00Z",
+            ],
+            "gameStatus": [1, 1, 1],
+            "homeTeam_teamTricode": ["BOS", "BKN", "CLE"],
+            "homeTeam_score": [None, None, None],
+            "awayTeam_teamTricode": ["DET", "WAS", "NYK"],
+            "awayTeam_score": [None, None, None],
+        }
+    )
+    board = scoreboard(schedule)
+    assert board["GAME_ID"].tolist() == ["early", "late", "next"]
+    assert board["TIPOFF"].iloc[0] == "2026-12-20T20:00:00+00:00"

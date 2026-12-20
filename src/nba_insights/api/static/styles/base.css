@@ -73,7 +73,8 @@ a:not([class]) { color: var(--orange-2); }
 .eyebrow::before { content: ""; width: 18px; height: 1px; background: currentColor; }
 .section-title { margin: 12px 0 0; font: 600 clamp(32px, 5vw, 68px)/.98 var(--display);
   letter-spacing: -.025em; text-transform: uppercase; }
-.section-title:focus { outline: 2px solid var(--lime); outline-offset: 8px; border-radius: 3px; }
+.section-title:focus { outline: none; }
+.section-title:focus-visible { outline: 2px solid var(--lime); outline-offset: 8px; border-radius: 3px; }
 .section-copy { color: var(--muted); font-size: 14px; line-height: 1.75; max-width: 590px; }
 .mono { font-family: var(--mono); }
 
