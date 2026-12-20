@@ -495,6 +495,41 @@ def test_pulse_ignores_a_superseded_season_response(page, base_url):
     assert "Stale Season" not in page.inner_text("#pulse-content")
 
 
+def test_matchup_lists_projected_scorers_for_both_sides(page, base_url):
+    _open(page, base_url, "matchup")
+    page.wait_for_selector("#home option[value='T2']", state="attached")
+    page.select_option("#away", "T1")
+    page.select_option("#home", "T2")
+    page.click("#go")
+    page.wait_for_selector("#matchup-scorers .scorer-grid")
+    teams = page.locator("#matchup-scorers .scorer-team")
+    assert teams.count() == 2
+    away, home = teams.nth(0), teams.nth(1)  # away on the left, as everywhere
+    assert away.locator("h3").inner_text().startswith("T1")
+    assert "Alice Hooper" in away.inner_text()
+    assert "26.4" in away.inner_text() and "19–35" in away.inner_text()
+    assert "No recent games" in home.inner_text()  # the fixture log has no T2 players
+    assert "usual rotation" in page.inner_text("#matchup-scorers")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+
+def test_matchup_scorers_say_when_player_data_is_stale(page, base_url):
+    def mark_stale(route):
+        response = route.fetch()
+        payload = response.json()
+        payload.update(stale=True, data_as_of="2026-12-10T08:00:00+00:00")
+        route.fulfill(response=response, json=payload)
+
+    page.context.route("**/predict/matchup-players?*", mark_stale)
+    _open(page, base_url, "matchup")
+    page.wait_for_selector("#home option[value='T2']", state="attached")
+    page.select_option("#away", "T1")
+    page.select_option("#home", "T2")
+    page.click("#go")
+    note = page.wait_for_selector("#matchup-scorers .stale-note")
+    assert "latest refresh failed" in note.inner_text()
+
+
 def _flow_pulse(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector("#pulse-content .leader-card")

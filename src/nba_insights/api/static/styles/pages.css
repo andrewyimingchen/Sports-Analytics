@@ -183,6 +183,18 @@ input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px r
 .prob-legends { width: min(620px,100%); display: flex; justify-content: space-between; margin: 10px auto 0;
   color: var(--muted); font: 9px var(--mono); }
 .team-comparison { margin: -72px 0 18px; padding: 25px; }
+.matchup-scorers { margin: 0 0 18px; }
+.scorer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 28px; }
+.scorer-team h3 { margin: 0 0 6px; font: 600 19px var(--display); text-transform: uppercase; }
+.scorer-team h3 small { margin-left: 6px; color: var(--muted); font: 10px var(--mono); }
+.scorer-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 12px; align-items: baseline;
+  padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.scorer-row:last-child { border: 0; }
+.scorer-name { overflow-wrap: anywhere; font-weight: 600; }
+.scorer-row b { font: 500 18px var(--mono); color: var(--orange-2); }
+.scorer-range { color: var(--muted); font: 11px var(--mono); }
+.scorer-row small { grid-column: 1 / -1; color: var(--muted); font: 10px var(--mono); }
+.matchup-scorers .stale-note { color: var(--orange-2); }
 .comparison-actions { display: flex; flex-wrap: wrap; gap: 9px; }
 .comparison-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 18px; }
 .metric-board { overflow-x: auto; }

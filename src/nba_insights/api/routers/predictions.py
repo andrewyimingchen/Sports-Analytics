@@ -6,7 +6,7 @@ import json
 import logging
 import zlib
 from functools import lru_cache
-from typing import Annotated
+from typing import Annotated, Any
 
 import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
@@ -37,6 +37,7 @@ from nba_insights.api.deps import (
 from nba_insights.api.schemas import errors
 from nba_insights.api.security import protect_simulation, require_simulation_access
 from nba_insights.api.shared import (
+    cache_freshness,
     find_player,
     finite_records,
     prediction_context,
@@ -45,13 +46,14 @@ from nba_insights.api.shared import (
     today,
     validate_matchup,
 )
-from nba_insights.config import prediction_seasons
+from nba_insights.config import current_season, prediction_seasons
 from nba_insights.ingest import NBAClient
 from nba_insights.ml import blended_lineup_estimate, sim_summary, simulate_matchup
 from nba_insights.ml.features import (
     STAT_LINE,
     matchup_features,
     player_next_game_features,
+    rotation_players,
     stat_baseline_col,
 )
 from nba_insights.serve import league_with_ratings
@@ -527,6 +529,28 @@ def _histogram(values: pd.Series, bins: int) -> list[dict]:
     ]
 
 
+def _project_points(
+    rows: pd.DataFrame,
+    opponent_form: pd.Series,
+    home: bool,
+    model,
+    own_missing_min: float | None,
+) -> tuple[pd.DataFrame, pd.Series, float, tuple[float, float] | None]:
+    """Next-game features, stat line, points, and 80% interval for one player."""
+    kwargs = {} if own_missing_min is None else {"own_missing_min": own_missing_min}
+    features = player_next_game_features(
+        rows,
+        home=home,
+        opp_form_net=float(opponent_form["form_net"]),
+        opp_form_drtg=float(opponent_form["form_drtg"]),
+        opp_form_pace=float(opponent_form["form_pace"]),
+        **kwargs,
+    )
+    line = model.predict_line(features).iloc[0]
+    prediction = float(line["PTS"])
+    return features, line, prediction, model.interval(prediction)
+
+
 @router.get(
     "/predict/player/{player_id}",
     response_model=schemas.PlayerPointsProjection,
@@ -550,18 +574,9 @@ def predict_player_points(
     rows = season_games[season_games["PLAYER_ID"] == player_id]
     if rows.empty:
         raise HTTPException(404, "no current-season games for this player")
-    kwargs = {} if own_missing_min is None else {"own_missing_min": own_missing_min}
-    features = player_next_game_features(
-        rows,
-        home=home,
-        opp_form_net=float(snapshot.loc[opponent, "form_net"]),
-        opp_form_drtg=float(snapshot.loc[opponent, "form_drtg"]),
-        opp_form_pace=float(snapshot.loc[opponent, "form_pace"]),
-        **kwargs,
+    features, line, prediction, interval = _project_points(
+        rows, snapshot.loc[opponent], home, model, own_missing_min
     )
-    line = model.predict_line(features).iloc[0]
-    prediction = float(line["PTS"])
-    interval = model.interval(prediction)
     # 10-game averages: the baseline each stat's model must beat, and the
     # only figure shown for blocks (no block model beat it on the holdout).
     recent = {
@@ -581,6 +596,74 @@ def predict_player_points(
         "last_5": float(features["pts_r5"].iloc[0]),
         "last_10": float(features["pts_r10"].iloc[0]),
         "games_in_sample": len(rows),
+    }
+
+
+@router.get(
+    "/predict/matchup-players",
+    response_model=schemas.MatchupScorers,
+    responses=errors(404, 422, 503),
+)
+def predict_matchup_players(
+    home: str,
+    away: str,
+    client: Client,
+    model: PointsModel,
+    top: Annotated[int, Query(ge=1, le=10)] = 5,
+    home_missing_min: Annotated[float, Query(ge=0, le=240)] = 0,
+    away_missing_min: Annotated[float, Query(ge=0, le=240)] = 0,
+) -> dict:
+    """Each side's top rotation players with next-game points projections.
+
+    Rotation: most minutes over the team's last five games, current team
+    only. No injury data: it assumes the usual rotation, with each team's
+    minutes-out input passed to the model as its roster absence.
+    """
+    snapshot = snapshot_for_day(today(), client)
+    validate_matchup(snapshot, home, away)
+    season = current_season()
+    season_games = client.player_games(season)
+    # projections read the player log and (via the snapshot) the team log
+    sources = [
+        info
+        for key in (f"game_finder/P/{season}", f"game_finder/T/{season}")
+        if (info := cache_freshness(client, key, season)) is not None
+    ]
+    sides = {}
+    for side, team, opponent, missing in (
+        ("home", home, away, home_missing_min),
+        ("away", away, home, away_missing_min),
+    ):
+        players: list[dict[str, Any]] = []
+        for player_id, minutes in rotation_players(season_games, team, top=top).items():
+            rows = season_games[season_games["PLAYER_ID"] == player_id]
+            features, line, prediction, interval = _project_points(
+                rows, snapshot.loc[opponent], side == "home", model, missing
+            )
+            players.append(
+                {
+                    "player_id": int(player_id),
+                    "player": str(rows.sort_values("GAME_DATE")["PLAYER_NAME"].iloc[-1]),
+                    "minutes_recent": float(minutes),
+                    "projected_points": prediction,
+                    "interval_80": list(interval) if interval else None,
+                    "projected_line": {stat: float(value) for stat, value in line.items()},
+                    "last_10": float(features["pts_r10"].iloc[0]),
+                }
+            )
+        players.sort(key=lambda player: float(player["projected_points"]), reverse=True)
+        sides[side] = {
+            "team": team,
+            "opponent": opponent,
+            "home": side == "home",
+            "players": players,
+        }
+    return {
+        **sides,
+        "note": "Assumes each team's usual rotation (most minutes over its last five games); "
+        "check injury news before tip-off.",
+        "data_as_of": min((info["fetched_at"] for info in sources), default=None),
+        "stale": any(info["stale"] for info in sources),
     }
 
 

@@ -356,6 +356,36 @@ class SeasonForecast(Schema):
     methodology: str
 
 
+class ProjectedScorer(Schema):
+    player_id: int
+    player: str
+    minutes_recent: float = Field(description="Minutes per game over the team's last 5 games.")
+    projected_points: float
+    interval_80: list[float] | None = Field(description="Empirical 80% interval for points.")
+    projected_line: dict[str, float]
+    last_10: float
+
+
+class TeamScorers(Schema):
+    team: str
+    opponent: str
+    home: bool
+    players: list[ProjectedScorer]
+
+
+class MatchupScorers(Schema):
+    home: TeamScorers
+    away: TeamScorers
+    note: str
+    data_as_of: str | None = Field(
+        description="When the older of the player-game and team-game logs was fetched."
+    )
+    stale: bool = Field(
+        description="True when either log is past its refresh age (a failed refresh "
+        "served the cached copy), so rotations or opponent form may be out of date."
+    )
+
+
 class PlayerPointsProjection(Schema):
     player: str
     opponent: str

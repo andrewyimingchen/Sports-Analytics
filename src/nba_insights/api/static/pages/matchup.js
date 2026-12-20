@@ -69,6 +69,23 @@ function renderTeamComparison(result){
   $("comparison-share").addEventListener("click",async event=>{const url=new URL(result.share_url,location.origin).href;try{await navigator.clipboard.writeText(url);event.currentTarget.textContent="Link copied";}catch{prompt("Copy this matchup link",url);}});
   $("comparison-export").addEventListener("click",()=>{const blob=new Blob([JSON.stringify(result,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download=result.export_filename;link.click();URL.revokeObjectURL(url);});
 }
+let matchupRun = 0; // only the newest run may render the scorers panel
+const scorerTeamHTML = side => `<div class="scorer-team"><h3>${escapeHTML(side.team)} <small>${side.home ? "HOME" : "AWAY"}</small></h3>${
+  side.players.length ? side.players.map(player => `<div class="scorer-row"><span class="scorer-name">${escapeHTML(player.player)}</span><b>${fmt(player.projected_points)}</b><span class="scorer-range">${player.interval_80 ? `${fmt(player.interval_80[0],0)}–${fmt(player.interval_80[1],0)}` : "—"}</span><small>${fmt(player.minutes_recent,0)} MIN LAST 5 · LAST 10 ${fmt(player.last_10)} PTS</small></div>`).join("")
+  : '<p class="analytics-note">No recent games for this team.</p>'}</div>`;
+async function renderScorers(run, params) {
+  const panel = $("matchup-scorers");
+  panel.hidden = false;
+  panel.innerHTML = '<div class="loading">PROJECTING EACH ROTATION…</div>';
+  try {
+    const data = await api(`/predict/matchup-players?${params}`);
+    if (run !== matchupRun) return;
+    panel.innerHTML = `<div class="subhead"><h2>Projected scorers</h2><span>NEXT-GAME POINTS · 80% INTERVAL</span></div><div class="scorer-grid">${scorerTeamHTML(data.away)}${scorerTeamHTML(data.home)}</div>${data.stale ? `<p class="analytics-note stale-note" role="status">Player data is from ${escapeHTML(new Date(data.data_as_of).toLocaleDateString(undefined,{month:"short",day:"numeric"}))}: the latest refresh failed, so rotations, recent form and opponent ratings may be out of date.</p>` : ""}<p class="analytics-note">${escapeHTML(data.note)}</p>`;
+  } catch (error) {
+    if (run !== matchupRun) return;
+    panel.innerHTML = `<p class="analytics-note">Player projections unavailable: ${escapeHTML(error.message)}</p>`;
+  }
+}
 $("go").addEventListener("click", async () => {
   const home = $("home").value, away = $("away").value, button = $("go"), errorEl = $("form-error");
   errorEl.classList.add("hidden");
@@ -78,6 +95,8 @@ $("go").addEventListener("click", async () => {
   try {
     const season=$("prediction-season").value;
     const params = new URLSearchParams({home,away,season,home_missing_min:$("home-missing").value||"0",away_missing_min:$("away-missing").value||"0"});
+    const run = ++matchupRun;
+    renderScorers(run, new URLSearchParams({home,away,home_missing_min:params.get("home_missing_min"),away_missing_min:params.get("away_missing_min")}));
     const [result,comparison] = await Promise.all([api(`/predict/game?${params}`),api(`/teams/compare?${params}`)]);
     const homePct = Math.round(result.home_win_prob * 100), awayPct = 100 - homePct;
     const poster = `/posters/game?home=${encodeURIComponent(home)}&away=${encodeURIComponent(away)}&season=${encodeURIComponent(season)}&format=png`;
