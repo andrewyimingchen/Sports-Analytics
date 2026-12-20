@@ -27,8 +27,14 @@ export default function TabLayout() {
           paddingBottom: 12
         },
         tabBarLabelStyle: { fontSize: 10, fontWeight: "800" },
-        tabBarIcon: ({ color, size }) => (
-          <Ionicons name={icons[route.name] ?? "ellipse"} color={color} size={size} />
+        // the palette, not the passed color: RN 0.88 types that as possibly a
+        // number, which the icon's props don't accept
+        tabBarIcon: ({ focused, size }) => (
+          <Ionicons
+            name={icons[route.name] ?? "ellipse"}
+            color={focused ? colors.orange : colors.muted2}
+            size={size}
+          />
         )
       })}
     >
