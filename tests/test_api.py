@@ -853,6 +853,7 @@ def test_track_record_scores_logged_picks(api, monkeypatch):
     assert [g["correct"] for g in body["last_day"]["results"]] == [True, False]
     assert body["season_to_date"]["correct"] == 2 and body["logged_too_early"] == 1
     assert "MODEL_HOME_PROB_INJ" not in str(body) and "0.01" not in str(body)
+    assert body["schedule_as_of"] is None and body["current_season"] in (True, False)
 
 
 def test_season_prediction_tables(api, monkeypatch):

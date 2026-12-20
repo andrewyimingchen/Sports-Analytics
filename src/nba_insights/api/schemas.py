@@ -156,6 +156,11 @@ class TrackRecord(Schema):
         description="Finished games left out: last prediction logged too long before tip-off."
     )
     last_logged_at: str | None = Field(description="Newest logged prediction for any game.")
+    results_pending: int = Field(
+        description="Recent games past their expected end with no final score in the schedule."
+    )
+    schedule_as_of: str | None = Field(description="When the schedule (results) was fetched.")
+    current_season: bool
     max_lead_hours: float
     note: str
 

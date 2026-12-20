@@ -26,6 +26,8 @@ from nba_insights.analysis.markets import schedule_games
 MAX_LEAD = pd.Timedelta(hours=36)
 RECENT_DAYS = 7
 EPSILON = 1e-6
+GAME_LENGTH = pd.Timedelta(hours=3)  # tip-off to expected final, as in ingest.client
+PENDING_WINDOW = pd.Timedelta(hours=48)  # a postponed game stops counting after this
 
 
 def logged_predictions(
@@ -93,6 +95,7 @@ def track_record(
     *,
     max_lead: pd.Timedelta = MAX_LEAD,
     recent_days: int = RECENT_DAYS,
+    now: pd.Timestamp | None = None,
 ) -> dict[str, Any]:
     """Score logged pre-game picks against final results.
 
@@ -101,7 +104,10 @@ def track_record(
     ``last_day`` (the latest game day with scored games: summary plus each
     game), ``recent`` (the *recent_days* ending on that day), ``season_to_date``,
     ``logged_too_early`` (finished games whose only predictions predate
-    *max_lead*) and ``last_logged_at`` (the newest snapshot of any game).
+    *max_lead*), ``last_logged_at`` (the newest snapshot of any game) and
+    ``results_pending``: games with a logged prediction that should have
+    ended by *now* (within the last two days) but have no final score in
+    *schedule*, i.e. its results are behind and those games aren't scored.
     A pick is the side the model gave at least 50%.
     """
     last_logged = (
@@ -116,6 +122,7 @@ def track_record(
         "season_to_date": _summary(pd.DataFrame()),
         "logged_too_early": 0,
         "last_logged_at": last_logged,
+        "results_pending": 0,
     }
     predictions = logged_predictions(snapshots, max_lead)
     if predictions.empty and snapshots.empty:
@@ -127,8 +134,12 @@ def track_record(
     )
     finished = games.dropna(subset=["HOME_WIN"])
     scored = finished.merge(predictions, on="GAME_ID")
-    any_logged = finished.merge(logged_predictions(snapshots, None)[["GAME_ID"]], on="GAME_ID")
-    empty["logged_too_early"] = len(any_logged) - len(scored)
+    logged_ids = logged_predictions(snapshots, None)[["GAME_ID"]]
+    empty["logged_too_early"] = len(finished.merge(logged_ids, on="GAME_ID")) - len(scored)
+    now = now if now is not None else pd.Timestamp.now(tz="UTC")
+    ends = games["TIP_UTC"] + GAME_LENGTH
+    overdue = games[games["HOME_WIN"].isna() & (ends <= now) & (ends > now - PENDING_WINDOW)]
+    empty["results_pending"] = len(overdue.merge(logged_ids, on="GAME_ID"))
     if scored.empty:
         return empty
 

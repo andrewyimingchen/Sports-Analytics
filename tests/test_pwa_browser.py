@@ -656,6 +656,9 @@ def _track_record(last_logged_at, **extra):
         "season_to_date": {"games": 152, "correct": 98, **summary, "accuracy": 98 / 152},
         "logged_too_early": 40,
         "last_logged_at": last_logged_at,
+        "results_pending": 0,
+        "schedule_as_of": "2026-12-19T11:00:00+00:00",
+        "current_season": True,
         "max_lead_hours": 36,
         "note": "Each game's last win chance logged before tip-off.",
         **extra,
@@ -691,6 +694,16 @@ def test_pulse_track_record_warns_when_logging_stopped(page, base_url):
     _open(page, base_url, "pulse")
     warning = page.wait_for_selector(".track-note.stale-note")
     assert "No prediction logged since" in warning.inner_text()
+
+
+def test_pulse_track_record_flags_missing_results_not_old_seasons(page, base_url):
+    record = _track_record("2026-04-12T23:45:00+00:00", current_season=False, results_pending=2)
+    page.context.route("**/league/track-record?*", lambda route: route.fulfill(json=record))
+    _open(page, base_url, "pulse")
+    page.wait_for_selector(".track-record")
+    notes = page.locator(".track-note.stale-note").all_inner_texts()
+    # a past season's last prediction is old by design: only the results notice shows
+    assert len(notes) == 1 and notes[0].startswith("2 recent games have no final score yet")
 
 
 def test_pulse_without_a_track_record_shows_no_panel(page, base_url):

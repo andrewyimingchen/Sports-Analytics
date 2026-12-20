@@ -81,9 +81,15 @@ async function loadTrackRecord(request, season) {
     const stat = (summary, label) => `<div><b>${summary.correct}/${summary.games}</b><span>${label}${pct(summary)}</span></div>`;
     const day = data.last_day;
     const lastLogged = data.last_logged_at ? new Date(data.last_logged_at) : null;
-    const stale = lastLogged && Date.now() - lastLogged.getTime() > TRACK_STALE_MS
-      ? `<p class="track-note stale-note">No prediction logged since ${escapeHTML(lastLogged.toLocaleDateString(undefined, { month: "short", day: "numeric" }))}: the markets job hasn't run, so later games aren't scored.</p>`
-      : "";
+    const notices = [];
+    if (data.current_season && lastLogged && Date.now() - lastLogged.getTime() > TRACK_STALE_MS) {
+      notices.push(`No prediction logged since ${lastLogged.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, so later games aren't scored.`);
+    }
+    if (data.results_pending) {
+      const asOf = data.schedule_as_of ? ` (schedule from ${new Date(data.schedule_as_of).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })})` : "";
+      notices.push(`${data.results_pending} recent ${data.results_pending === 1 ? "game has" : "games have"} no final score yet${asOf}, so ${data.results_pending === 1 ? "it isn't" : "they aren't"} scored.`);
+    }
+    const stale = notices.map(text => `<p class="track-note stale-note">${escapeHTML(text)}</p>`).join("");
     const skipped = data.logged_too_early ? ` ${data.logged_too_early} finished games are left out: their last prediction was logged more than ${fmt(data.max_lead_hours, 0)} hours before tip-off.` : "";
     slot.innerHTML = `<section class="track-record" aria-labelledby="track-record-title">
       <h2 id="track-record-title">Model track record <small>Pre-game picks vs results</small></h2>

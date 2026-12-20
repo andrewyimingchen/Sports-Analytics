@@ -63,7 +63,9 @@ def test_logged_predictions_take_the_last_pre_tip_value_within_the_lead():
 
 
 def test_track_record_scores_the_last_game_day_recent_and_season():
-    record = track_record(_snapshots(), _schedule(), recent_days=1)
+    record = track_record(
+        _snapshots(), _schedule(), recent_days=1, now=pd.Timestamp("2026-12-22T00:00Z")
+    )
     day = record["last_day"]
     assert day["date"] == "2026-12-17"  # g4 (Dec 18) isn't scored, g5 isn't played
     assert (day["games"], day["correct"]) == (2, 1)
@@ -85,6 +87,10 @@ def test_track_record_scores_the_last_game_day_recent_and_season():
     assert record["since"] == "2026-12-16"
     assert record["logged_too_early"] == 1
     assert record["last_logged_at"].startswith("2026-12-20T15:00")
+    # g5 ended (tip + 3 h) by Dec 22 with no final score: the schedule is behind
+    assert record["results_pending"] == 1
+    later = track_record(_snapshots(), _schedule(), now=pd.Timestamp("2026-12-24T00:00Z"))
+    assert later["results_pending"] == 0  # over two days: treated as postponed
 
 
 def test_track_record_without_snapshots_is_empty():

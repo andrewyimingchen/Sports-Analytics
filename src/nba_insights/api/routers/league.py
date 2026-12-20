@@ -156,15 +156,20 @@ def model_track_record(client: Client, season: str | None = None) -> dict:
     selected = season or calendar_season()
     cache = getattr(client, "cache", None)
     snapshots = cache.get(snapshot_key(selected)) if cache is not None else None
+    schedule_as_of = None
     if snapshots is None or snapshots.empty:
         snapshots = pd.DataFrame(columns=SNAPSHOT_COLUMNS)
         record = track_record(snapshots, pd.DataFrame())
     else:
         record = track_record(snapshots, client.schedule(selected))
+        freshness = cache_freshness(client, f"schedule/{selected}", selected)
+        schedule_as_of = freshness["fetched_at"] if freshness else None
     hours = MAX_LEAD.total_seconds() / 3600
     return {
         "season": selected,
         **record,
+        "schedule_as_of": schedule_as_of,
+        "current_season": selected == calendar_season(),
         "max_lead_hours": hours,
         "note": (
             "Each game's last win chance logged before tip-off by the full-strength model "
