@@ -426,9 +426,9 @@ def test_status_badge_settles_on_pages_that_do_not_need_meta(page, base_url, rou
     )
 
 
-def test_unknown_hash_falls_back_to_league_pulse(page, base_url):
+def test_unknown_hash_falls_back_to_tonight(page, base_url):
     page.goto(f"{base_url}#not-a-page/7")
-    assert page.locator("#page-pulse").get_attribute("class").split().count("active") == 1
+    assert page.locator("#page-tonight").get_attribute("class").split().count("active") == 1
 
 
 def test_forecast_tables_expose_every_team_in_order(page, base_url):
@@ -947,6 +947,27 @@ def test_tonight_says_when_team_data_is_stale_or_missing(page, base_url):
     page.wait_for_function(
         "document.querySelector('.tonight-scorers').innerText.includes('unavailable')"
     )
+
+
+def test_tonight_never_calls_an_unavailable_slate_empty(page, base_url):
+    degraded = [{"section": "next_slate", "reason": "model artifact unavailable"}]
+    page.context.route(
+        "**/league/tonight",
+        lambda route: route.fulfill(json=_tonight([], game_day=None, degraded=degraded)),
+    )
+    page.goto(base_url)
+    page.get_by_role("heading", name="Tonight's slate unavailable").wait_for()
+    assert "No games scheduled" not in page.inner_text("#tonight-content")
+    assert page.locator("#tonight-content [data-retry='tonight']").count() == 1
+
+
+def test_matchup_keeps_more_current_on_the_phone(browser, base_url):
+    context = browser.new_context(viewport=PHONE)
+    page = context.new_page()
+    page.goto(f"{base_url}#matchup")
+    page.locator("#page-matchup.active").wait_for()
+    assert page.locator('.mobile-nav [data-page="more"]').get_attribute("aria-current") == "page"
+    context.close()
 
 
 def test_tonight_without_games_points_to_league_pulse(page, base_url):

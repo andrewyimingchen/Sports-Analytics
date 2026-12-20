@@ -53,10 +53,12 @@ def slate_predictions(client: Client, snapshot: pd.DataFrame) -> list[dict]:
     League pulse (its slate strip) and Tonight.
     """
     slate = upcoming_games(client.schedule())
+    # loaded even for an empty slate: a missing model is reported as degraded,
+    # so "no games" is never confused with "can't predict games"
+    model = get_outcome_model()
     if slate.empty:
         return []
     rest = team_rest_features(client.team_games(), tipoff=slate["tipoff"].iloc[0])
-    model = get_outcome_model()
     games = []
     for game in slate.itertuples():
         fatigue = {}

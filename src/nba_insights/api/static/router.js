@@ -30,11 +30,14 @@ export function registerRetry(name, handler) {
   retries.set(name, handler);
 }
 
+// On the phone Matchup lab lives in More (each Tonight card opens a matchup).
+const MOBILE_PRIMARY = PRIMARY.filter(page => page !== "matchup");
+
 export function showPage(page, updateHash = true) {
-  const primaryPage = PRIMARY.includes(page) ? page : "more";
+  const current = { desktop: PRIMARY.includes(page) ? page : "more", mobile: MOBILE_PRIMARY.includes(page) ? page : "more" };
   document.querySelectorAll(".page").forEach(el => el.classList.toggle("active", el.id === `page-${page}`));
   document.querySelectorAll(".desktop-nav [data-page], .mobile-nav [data-page]").forEach(el => {
-    const active = el.dataset.page === primaryPage;
+    const active = el.dataset.page === (el.closest(".mobile-nav") ? current.mobile : current.desktop);
     el.classList.toggle("active", active);
     if (active) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current");
   });

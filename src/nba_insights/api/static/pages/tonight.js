@@ -19,10 +19,19 @@ function tags(game) {
     .join("");
 }
 
-function cardHTML(game) {
+// Tip-offs in the viewer's own time; a game on a different local day than the
+// slate's first tip shows its weekday too (e.g. a late game seen from Europe).
+const localDay = date => date.toLocaleDateString("en-CA");
+function tipLabel(tipoff, firstTip) {
+  const tip = new Date(tipoff);
+  const time = tip.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return localDay(tip) === localDay(firstTip) ? time : `${tip.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
+}
+
+function cardHTML(game, firstTip) {
   const homePct = Math.round(Number(game.home_win_prob) * 100), awayPct = 100 - homePct;
   const away = escapeHTML(game.away), home = escapeHTML(game.home);
-  const tip = new Date(game.tipoff).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const tip = tipLabel(game.tipoff, firstTip);
   const favourite = homePct >= 50 ? game.home : game.away;
   return `<article class="tonight-card" data-away="${away}" data-home="${home}" aria-label="${away} at ${home}, ${escapeHTML(tip)}: ${escapeHTML(favourite)} favoured, ${Math.max(homePct, awayPct)} percent">
     <header><span class="tonight-tip">${escapeHTML(tip)}</span>${tags(game)}</header>
@@ -104,19 +113,28 @@ async function loadTonight() {
     const games = data.games || [];
     const isTonight = data.game_day && data.game_day === easternDay(new Date());
     $("tonight-title").textContent = isTonight || !games.length ? "Tonight." : "Next up.";
+    const staleSince = data.stale && data.data_as_of
+      ? new Date(data.data_as_of).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+      : null;
     if (!games.length) {
       $("tonight-summary").textContent = "";
-      $("tonight-content").innerHTML = `${degradedNotice(data.degraded)}<div class="panel empty-state"><div><h2>No games scheduled</h2><p>Nothing on the schedule yet. League pulse has standings, form and leaders.</p><button type="button" class="btn" data-page-link="pulse">Open League pulse</button></div></div>`;
+      // only a clean, fresh answer may say there are no games
+      const inconclusive = data.degraded?.length || staleSince;
+      $("tonight-content").innerHTML = inconclusive
+        ? `${degradedNotice(data.degraded)}<div class="panel empty-state"><div><h2>Tonight's slate unavailable</h2><p>${staleSince ? `The schedule and team data are from ${escapeHTML(staleSince)}: the latest refresh failed.` : "Win chances couldn't be computed right now."} Games may still be on.</p><button class="btn" data-retry="tonight">Retry</button></div></div>`
+        : `<div class="panel empty-state"><div><h2>No games scheduled</h2><p>Nothing on the schedule yet. League pulse has standings, form and leaders.</p><button type="button" class="btn" data-page-link="pulse">Open League pulse</button></div></div>`;
       return;
     }
-    const first = new Date(games[0].tipoff).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-    $("tonight-summary").textContent = `${shortDate(data.game_day)} · ${games.length} ${games.length === 1 ? "game" : "games"} · first tip ${first}`;
-    const stale = data.stale && data.data_as_of
-      ? `<p class="tonight-note stale-note">Team data is from ${escapeHTML(new Date(data.data_as_of).toLocaleDateString(undefined, { month: "short", day: "numeric" }))}: the latest refresh failed, so win chances may be out of date.</p>`
+    const firstTip = new Date(games[0].tipoff);
+    const first = firstTip.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+    const firstDate = firstTip.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+    $("tonight-summary").textContent = `${firstDate} · ${games.length} ${games.length === 1 ? "game" : "games"} · first tip ${first}`;
+    const stale = staleSince
+      ? `<p class="tonight-note stale-note">Team data is from ${escapeHTML(staleSince)}: the latest refresh failed, so win chances may be out of date.</p>`
       : "";
     $("tonight-content").innerHTML = `${degradedNotice(data.degraded)}${stale}
       <div class="tonight-last" id="tonight-last" hidden></div>
-      <div class="tonight-grid">${games.map(cardHTML).join("")}</div>
+      <div class="tonight-grid">${games.map(game => cardHTML(game, firstTip)).join("")}</div>
       <p class="tonight-note" id="tonight-scorer-note">Win chances from team form, rest and home court. Scorers: each team's two highest projections from its usual rotation (80% range in small type); no injury news is used, so check it before tip-off.</p>`;
     loadScorers(request);
     loadLastDay(request, data.season);

@@ -1183,8 +1183,8 @@ def test_mobile_app_shell_served(api):
     source = "\n".join([r.text, *(response.text for response in asset_responses.values())])
     assert "POSSESSION LAB" in source
     assert 'data-page="overview"' not in r.text
-    assert '<button class="nav-link active" data-page="pulse">' in r.text
-    assert '<section id="page-pulse" class="page active">' in r.text
+    assert '<button class="nav-link active" data-page="tonight">' in r.text
+    assert '<section id="page-tonight" class="page active">' in r.text
     linked = [line for line in r.text.splitlines() if 'rel="stylesheet"' in line]
     # cascade order matters: breakpoints override page rules, viz comes last
     assert [line.split('href="')[1].split('"')[0] for line in linked] == [
@@ -1201,12 +1201,13 @@ def test_mobile_app_shell_served(api):
     )
     assert 'from "./core.js"' in source
     assert 'from "../visualizations.js"' in source
-    # unknown hashes falling back to League pulse is a browser behaviour test:
-    # test_pwa_browser.py::test_unknown_hash_falls_back_to_league_pulse
+    # unknown hashes falling back to Tonight is a browser behaviour test:
+    # test_pwa_browser.py::test_unknown_hash_falls_back_to_tonight
     desktop_nav = r.text.split('<nav class="desktop-nav"', 1)[1].split("</nav>", 1)[0]
     mobile_nav = r.text.split('<nav class="mobile-nav"', 1)[1].split("</nav>", 1)[0]
-    assert desktop_nav.count("data-page=") == 5
-    assert mobile_nav.count("data-page=") == 5
+    assert desktop_nav.count("data-page=") == 6
+    assert mobile_nav.count("data-page=") == 5  # Matchup lab lives in More on the phone
+    assert 'data-page="matchup"' not in mobile_nav
     assert 'data-page="more"' in desktop_nav
     assert 'id="page-more"' in source
     assert 'id="page-outlook"' in source
