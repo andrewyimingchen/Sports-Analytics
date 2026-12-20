@@ -530,6 +530,54 @@ def test_matchup_scorers_say_when_player_data_is_stale(page, base_url):
     assert "latest refresh failed" in note.inner_text()
 
 
+def _pulse_with_slate(page, games):
+    def supply_games(route):
+        response = route.fetch()
+        payload = response.json()
+        payload.update(next_slate=games, degraded=[])
+        route.fulfill(response=response, json=payload)
+
+    page.context.route("**/league/pulse?*", supply_games)
+
+
+def test_pulse_cards_show_each_teams_projected_top_scorer(page, base_url):
+    tip = "2026-12-18T01:00Z"
+    _pulse_with_slate(
+        page,
+        [
+            {"away": "T1", "home": "T2", "home_win_prob": 0.6, "tipoff": tip},
+            {"away": "T3", "home": "T4", "home_win_prob": 0.5, "tipoff": tip},
+        ],
+    )
+    _open(page, base_url, "pulse")
+    line = page.wait_for_selector(".slate-card .slate-scorers")
+    # the fixture log has one player (Alice Hooper, T1): away side filled, home blank
+    assert line.inner_text() == "Hooper 26.4 · —"
+    assert "Alice Hooper 26.4 points for T1" in line.get_attribute("aria-label")
+    assert page.locator(".slate-card .slate-scorers").count() == 1  # T3/T4: no players
+    note = page.locator(".slate-scorer-note")
+    assert "projected top scorer" in note.inner_text() and "refresh failed" not in note.inner_text()
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+
+def test_pulse_cards_keep_their_odds_when_projections_fail(page, base_url):
+    _pulse_with_slate(
+        page, [{"away": "T1", "home": "T2", "home_win_prob": 0.6, "tipoff": "2026-12-18T01:00Z"}]
+    )
+    page.context.route(
+        "**/predict/matchup-players?*",
+        lambda route: route.fulfill(status=503, json={"detail": "points model unavailable"}),
+    )
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    _open(page, base_url, "pulse")
+    page.wait_for_selector(".slate-card")
+    page.wait_for_timeout(300)
+    assert "40%" in page.inner_text(".slate-card")
+    assert page.locator(".slate-scorers, .slate-scorer-note").count() == 0
+    assert not errors
+
+
 def _flow_pulse(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector("#pulse-content .leader-card")
