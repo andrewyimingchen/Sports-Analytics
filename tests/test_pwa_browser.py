@@ -706,6 +706,95 @@ def test_pulse_track_record_flags_missing_results_not_old_seasons(page, base_url
     assert len(notes) == 1 and notes[0].startswith("2 recent games have no final score yet")
 
 
+def _points_record(**extra):
+    summary = {"mae": 5.1, "baseline_mae": 5.6, "bias": 0.8, "within_80": 0.79}
+    return {
+        "season": "2026-27",
+        "since": "2026-12-20",
+        "last_day": {
+            "date": "2026-12-20",
+            "players": 2,
+            **summary,
+            "mae": 7.0,
+            "results": [
+                {
+                    "player_id": 1,
+                    "player": "Jayson Tatum",
+                    "team": "BOS",
+                    "opponent": "DET",
+                    "projected_points": 26.1,
+                    "interval_80": [17.0, 35.0],
+                    "points": 38,
+                    "last_10": 29.0,
+                },
+                {
+                    "player_id": 2,
+                    "player": "Cade Cunningham",
+                    "team": "DET",
+                    "opponent": "BOS",
+                    "projected_points": 24.0,
+                    "interval_80": None,
+                    "points": 22,
+                    "last_10": 25.0,
+                },
+            ],
+        },
+        "recent": {"days": 7, "players": 40, **summary},
+        "season_to_date": {"players": 40, **summary},
+        "did_not_play": 3,
+        "results_pending": 0,
+        "data_as_of": "2026-12-21T11:00:00+00:00",
+        "stale": False,
+        "note": "Each rotation player's last projection logged before tip-off.",
+        **extra,
+    }
+
+
+def test_pulse_track_record_includes_points_projections(page, base_url):
+    now = page.evaluate("new Date().toISOString()")
+    page.context.route(
+        "**/league/track-record?*", lambda route: route.fulfill(json=_track_record(now))
+    )
+    page.context.route(
+        "**/league/points-record?*", lambda route: route.fulfill(json=_points_record())
+    )
+    _open(page, base_url, "pulse")
+    block = page.wait_for_selector(".track-points")
+    tiles = page.locator(".track-points .track-stats div").all_inner_texts()
+    assert tiles[0].startswith("±7.0") and "10-game avg ±5.6" in tiles[0]
+    text = " ".join(block.inner_text().split())
+    assert "79% of results inside the 80% range" in text
+    assert "projections run 0.8 points high" in text
+    assert "3 projected rotation players didn't play" in text
+    assert "Tatum 26.1 → 38" in text
+    assert page.locator(".track-points .stale-note").count() == 0
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+
+def test_pulse_points_block_is_optional_and_says_when_box_scores_lag(page, base_url):
+    now = page.evaluate("new Date().toISOString()")
+    page.context.route(
+        "**/league/track-record?*", lambda route: route.fulfill(json=_track_record(now))
+    )
+    page.context.route(
+        "**/league/points-record?*",
+        lambda route: route.fulfill(json=_points_record(stale=True, results_pending=2)),
+    )
+    _open(page, base_url, "pulse")
+    notes = page.wait_for_selector(".track-points").inner_text()
+    assert "the latest refresh failed" in notes and "2 finished games aren't" in notes
+
+    # a failing points endpoint leaves the win record in place
+    page.context.unroute("**/league/points-record?*")
+    page.context.route(
+        "**/league/points-record?*", lambda route: route.fulfill(status=500, json={})
+    )
+    page.reload()
+    page.wait_for_selector(".track-record")
+    page.wait_for_timeout(200)
+    assert page.locator(".track-points").count() == 0
+
+
 def test_pulse_without_a_track_record_shows_no_panel(page, base_url):
     page.context.route(
         "**/league/track-record?*",

@@ -17,6 +17,7 @@ from nba_insights.analysis import (
     tracking_table,
 )
 from nba_insights.analysis.markets import SNAPSHOT_COLUMNS, snapshot_key
+from nba_insights.analysis.points_record import points_record
 from nba_insights.analysis.track_record import MAX_LEAD, track_record
 from nba_insights.api import schemas
 from nba_insights.api.deps import Client, get_outcome_model
@@ -36,6 +37,7 @@ from nba_insights.ml.features import (
     team_rest_features,
     upcoming_games,
 )
+from nba_insights.ml.projections import projection_key
 from nba_insights.serve import league_with_ratings
 
 logger = logging.getLogger(__name__)
@@ -144,6 +146,35 @@ _TRACKING_UNAVAILABLE = {
     "data_unavailable": "The tracking table came back without the columns this view needs.",
     "default": "This tracking table is temporarily unavailable.",
 }
+
+
+@router.get("/league/points-record", response_model=schemas.PointsRecord)
+def points_model_record(client: Client, season: str | None = None) -> dict:
+    """How the points model's logged pre-game projections turned out.
+
+    Scores each rotation player's last projection logged before tip-off
+    (see analysis.points_record) against the box score.
+    """
+    selected = season or calendar_season()
+    cache = getattr(client, "cache", None)
+    log = cache.get(projection_key(selected)) if cache is not None else None
+    freshness = None
+    if log is None or log.empty:
+        record = points_record(pd.DataFrame(), pd.DataFrame(), pd.DataFrame())
+    else:
+        record = points_record(log, client.player_games(selected), client.schedule(selected))
+        freshness = cache_freshness(client, f"game_finder/P/{selected}", selected)
+    return {
+        "season": selected,
+        **record,
+        "data_as_of": freshness["fetched_at"] if freshness else None,
+        "stale": bool(freshness and freshness["stale"]),
+        "note": (
+            "Each rotation player's last projection logged before tip-off, assuming the usual "
+            "rotation (no injury inputs), against the box score. Players who didn't play "
+            "aren't scored."
+        ),
+    }
 
 
 @router.get("/league/track-record", response_model=schemas.TrackRecord)

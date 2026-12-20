@@ -72,9 +72,39 @@ function trackPick(game) {
   const team = escapeHTML(home ? game.home : game.away);
   return `<li class="${game.correct ? "hit" : "miss"}"><span class="track-mark" aria-hidden="true">${game.correct ? "✓" : "✗"}</span><span class="visually-hidden">${game.correct ? "Right:" : "Missed:"}</span> <b>${team}</b> ${pct}%<small>${score}</small></li>`;
 }
+// The points model's logged projections against box scores (/league/points-record).
+function pointsRecordHTML(points) {
+  if (!points?.last_day) return "";
+  const day = points.last_day;
+  const tile = (summary, label) => summary.mae == null ? "" : `<div><b>±${fmt(summary.mae, 1)}</b><span>${label}${summary.baseline_mae == null ? "" : ` · 10-game avg ±${fmt(summary.baseline_mae, 1)}`}</span></div>`;
+  const season = points.season_to_date;
+  const facts = [];
+  if (season.within_80 != null) facts.push(`${fmt(season.within_80 * 100, 0)}% of results inside the 80% range`);
+  if (season.bias != null) facts.push(Math.abs(season.bias) < 0.5 ? "no lean high or low" : `projections run ${fmt(Math.abs(season.bias), 1)} points ${season.bias > 0 ? "high" : "low"}`);
+  if (points.did_not_play) facts.push(`${points.did_not_play} projected rotation players didn't play`);
+  const misses = day.results.slice(0, 3).map(player => `${escapeHTML(surname(player.player))} ${fmt(player.projected_points, 1)} → ${player.points}`).join(" · ");
+  const notices = [];
+  if (points.stale && points.data_as_of) notices.push(`Box scores are from ${new Date(points.data_as_of).toLocaleDateString(undefined, { month: "short", day: "numeric" })}: the latest refresh failed.`);
+  if (points.results_pending) notices.push(`${points.results_pending} finished ${points.results_pending === 1 ? "game isn't" : "games aren't"} in the box scores yet.`);
+  return `<div class="track-points">
+      <h3>Points projections <small>Mean miss per player</small></h3>
+      <div class="track-stats">
+        ${tile(day, escapeHTML(trackDate(day.date, { weekday: "short", month: "short", day: "numeric" })))}
+        ${tile(points.recent, `Last ${points.recent.days} days`)}
+        ${tile(season, `Since ${escapeHTML(trackDate(points.since))}`)}
+      </div>
+      <p class="track-note">${escapeHTML(facts.join(" · "))}${misses ? `<br>Biggest misses ${escapeHTML(trackDate(day.date))}: ${misses}` : ""}</p>
+      ${notices.map(text => `<p class="track-note stale-note">${escapeHTML(text)}</p>`).join("")}
+      <p class="track-note">${escapeHTML(points.note)}</p>
+    </div>`;
+}
 async function loadTrackRecord(request, season) {
   try {
-    const data = await api(`/league/track-record?season=${encodeURIComponent(season)}`);
+    const query = `season=${encodeURIComponent(season)}`;
+    const [data, points] = await Promise.all([
+      api(`/league/track-record?${query}`),
+      api(`/league/points-record?${query}`).catch(() => null), // optional block
+    ]);
     const slot = document.querySelector("#pulse-content .track-record-slot");
     if (request !== pulseRequest || !slot || !data.last_day) return;
     const pct = summary => summary.accuracy == null ? "" : ` · ${fmt(summary.accuracy * 100, 0)}%`;
@@ -100,6 +130,7 @@ async function loadTrackRecord(request, season) {
       </div>
       <ul class="track-games" aria-label="Picks on ${escapeHTML(trackDate(day.date))}">${day.results.map(trackPick).join("")}</ul>
       ${stale}<p class="track-note">${escapeHTML(data.note)}${escapeHTML(skipped)}</p>
+      ${pointsRecordHTML(points)}
     </section>`;
   } catch { /* the rest of the pulse page stands on its own */ }
 }
