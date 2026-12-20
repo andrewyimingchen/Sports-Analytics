@@ -615,6 +615,110 @@ def test_pulse_cards_keep_their_odds_when_projections_fail(page, base_url):
     assert not errors
 
 
+def _track_record(last_logged_at, **extra):
+    summary = {"accuracy": 0.75, "log_loss": 0.6, "brier": 0.2}
+    game = {"tipoff": "2026-12-19T00:00Z", "logged_at": "2026-12-18T23:45Z"}
+    return {
+        "season": "2026-27",
+        "since": "2026-11-19",
+        "last_day": {
+            "date": "2026-12-19",
+            "games": 2,
+            "correct": 1,
+            **summary,
+            "accuracy": 0.5,
+            "results": [
+                {
+                    **game,
+                    "game_id": "g1",
+                    "away": "T1",
+                    "home": "T2",
+                    "home_win_prob": 0.3,
+                    "away_score": 110,
+                    "home_score": 99,
+                    "home_win": False,
+                    "correct": True,
+                },
+                {
+                    **game,
+                    "game_id": "g2",
+                    "away": "T3",
+                    "home": "T4",
+                    "home_win_prob": 0.62,
+                    "away_score": 104,
+                    "home_score": 101,
+                    "home_win": False,
+                    "correct": False,
+                },
+            ],
+        },
+        "recent": {"days": 7, "games": 32, "correct": 23, **summary},
+        "season_to_date": {"games": 152, "correct": 98, **summary, "accuracy": 98 / 152},
+        "logged_too_early": 40,
+        "last_logged_at": last_logged_at,
+        "results_pending": 0,
+        "schedule_as_of": "2026-12-19T11:00:00+00:00",
+        "current_season": True,
+        "max_lead_hours": 36,
+        "note": "Each game's last win chance logged before tip-off.",
+        **extra,
+    }
+
+
+def test_pulse_shows_the_models_track_record(page, base_url):
+    now = page.evaluate("new Date().toISOString()")
+    page.context.route(
+        "**/league/track-record?*", lambda route: route.fulfill(json=_track_record(now))
+    )
+    _open(page, base_url, "pulse")
+    panel = page.wait_for_selector(".track-record")
+    stats = page.locator(".track-stats div").all_inner_texts()
+    assert stats[0].startswith("1/2") and "50%" in stats[0]
+    assert stats[1].startswith("23/32") and "Last 7 days" in stats[1]
+    assert stats[2].startswith("98/152") and "64%" in stats[2]
+    picks = [" ".join(text.split()) for text in page.locator(".track-games li").all_inner_texts()]
+    # the pick is the side the model favoured: T1 at 70% (away), T4 at 62%
+    assert "T1 70%" in picks[0] and "T1 110–99 T2" in picks[0]
+    assert "T4 62%" in picks[1]
+    assert page.locator(".track-games li.hit").count() == 1
+    assert "40 finished games are left out" in panel.inner_text()
+    assert page.locator(".track-note.stale-note").count() == 0
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+
+def test_pulse_track_record_warns_when_logging_stopped(page, base_url):
+    page.context.route(
+        "**/league/track-record?*",
+        lambda route: route.fulfill(json=_track_record("2026-12-08T23:45:00+00:00")),
+    )
+    _open(page, base_url, "pulse")
+    warning = page.wait_for_selector(".track-note.stale-note")
+    assert "No prediction logged since" in warning.inner_text()
+
+
+def test_pulse_track_record_flags_missing_results_not_old_seasons(page, base_url):
+    record = _track_record("2026-04-12T23:45:00+00:00", current_season=False, results_pending=2)
+    page.context.route("**/league/track-record?*", lambda route: route.fulfill(json=record))
+    _open(page, base_url, "pulse")
+    page.wait_for_selector(".track-record")
+    notes = page.locator(".track-note.stale-note").all_inner_texts()
+    # a past season's last prediction is old by design: only the results notice shows
+    assert len(notes) == 1 and notes[0].startswith("2 recent games have no final score yet")
+
+
+def test_pulse_without_a_track_record_shows_no_panel(page, base_url):
+    page.context.route(
+        "**/league/track-record?*",
+        lambda route: route.fulfill(status=500, json={"detail": "boom"}),
+    )
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    _open(page, base_url, "pulse")
+    page.wait_for_selector(".leader-grid")
+    page.wait_for_timeout(300)
+    assert page.locator(".track-record").count() == 0 and not errors
+
+
 def _flow_pulse(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector("#pulse-content .leader-card")

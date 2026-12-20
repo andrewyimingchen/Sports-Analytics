@@ -59,6 +59,50 @@ async function loadSlateScorers(request) {
   };
   await Promise.all(Array.from({ length: Math.min(4, cards.length) }, worker));
 }
+// How the model's logged pre-game picks turned out (/league/track-record).
+// Optional: on any failure, or before anything has been scored, the slot stays empty.
+const TRACK_STALE_MS = 36 * 3600 * 1000;
+function trackDate(date, options = { month: "short", day: "numeric" }) {
+  return new Date(`${date}T12:00:00`).toLocaleDateString(undefined, options);
+}
+function trackPick(game) {
+  const home = game.home_win_prob >= 0.5;
+  const pct = Math.round((home ? game.home_win_prob : 1 - game.home_win_prob) * 100);
+  const score = game.away_score == null ? "" : `${escapeHTML(game.away)} ${game.away_score}–${game.home_score} ${escapeHTML(game.home)}`;
+  const team = escapeHTML(home ? game.home : game.away);
+  return `<li class="${game.correct ? "hit" : "miss"}"><span class="track-mark" aria-hidden="true">${game.correct ? "✓" : "✗"}</span><span class="visually-hidden">${game.correct ? "Right:" : "Missed:"}</span> <b>${team}</b> ${pct}%<small>${score}</small></li>`;
+}
+async function loadTrackRecord(request, season) {
+  try {
+    const data = await api(`/league/track-record?season=${encodeURIComponent(season)}`);
+    const slot = document.querySelector("#pulse-content .track-record-slot");
+    if (request !== pulseRequest || !slot || !data.last_day) return;
+    const pct = summary => summary.accuracy == null ? "" : ` · ${fmt(summary.accuracy * 100, 0)}%`;
+    const stat = (summary, label) => `<div><b>${summary.correct}/${summary.games}</b><span>${label}${pct(summary)}</span></div>`;
+    const day = data.last_day;
+    const lastLogged = data.last_logged_at ? new Date(data.last_logged_at) : null;
+    const notices = [];
+    if (data.current_season && lastLogged && Date.now() - lastLogged.getTime() > TRACK_STALE_MS) {
+      notices.push(`No prediction logged since ${lastLogged.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, so later games aren't scored.`);
+    }
+    if (data.results_pending) {
+      const asOf = data.schedule_as_of ? ` (schedule from ${new Date(data.schedule_as_of).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })})` : "";
+      notices.push(`${data.results_pending} recent ${data.results_pending === 1 ? "game has" : "games have"} no final score yet${asOf}, so ${data.results_pending === 1 ? "it isn't" : "they aren't"} scored.`);
+    }
+    const stale = notices.map(text => `<p class="track-note stale-note">${escapeHTML(text)}</p>`).join("");
+    const skipped = data.logged_too_early ? ` ${data.logged_too_early} finished games are left out: their last prediction was logged more than ${fmt(data.max_lead_hours, 0)} hours before tip-off.` : "";
+    slot.innerHTML = `<section class="track-record" aria-labelledby="track-record-title">
+      <h2 id="track-record-title">Model track record <small>Pre-game picks vs results</small></h2>
+      <div class="track-stats">
+        ${stat(day, escapeHTML(trackDate(day.date, { weekday: "short", month: "short", day: "numeric" })))}
+        ${stat(data.recent, `Last ${data.recent.days} days`)}
+        ${stat(data.season_to_date, `Since ${escapeHTML(trackDate(data.since))}`)}
+      </div>
+      <ul class="track-games" aria-label="Picks on ${escapeHTML(trackDate(day.date))}">${day.results.map(trackPick).join("")}</ul>
+      ${stale}<p class="track-note">${escapeHTML(data.note)}${escapeHTML(skipped)}</p>
+    </section>`;
+  } catch { /* the rest of the pulse page stands on its own */ }
+}
 async function loadPulse() {
   if (pulseLoaded) return;
   const request = ++pulseRequest;
@@ -106,8 +150,9 @@ async function loadPulse() {
     const cutoff=teams.map(team=>team.last_game_date).filter(Boolean).sort().at(-1);
     const cutoffLabel=cutoff?new Date(cutoff).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"date unavailable";
     $("pulse-context").innerHTML=`<span><b>${escapeHTML(pulseData.minimum_games)}</b> games minimum</span><span>Team form through <b>${escapeHTML(cutoffLabel)}</b></span>`;
-    $("pulse-content").innerHTML = `${degradedNotice(pulseData.degraded)}${slate}<div class="leader-grid">${cards}</div><section class="form-board"><div class="form-board-head"><h2>Team form index</h2><span>NET · WIN% · ELO</span></div><div class="team-form-list">${formRows}</div></section>${landscape}`;
+    $("pulse-content").innerHTML = `${degradedNotice(pulseData.degraded)}${slate}<div class="track-record-slot"></div><div class="leader-grid">${cards}</div><section class="form-board"><div class="form-board-head"><h2>Team form index</h2><span>NET · WIN% · ELO</span></div><div class="team-form-list">${formRows}</div></section>${landscape}`;
     if (games.length) loadSlateScorers(request);
+    loadTrackRecord(request, $("pulse-season").value);
   } catch (error) { if (request !== pulseRequest) return; $("pulse-content").innerHTML = `<div class="panel empty-state"><div><h2>League pulse unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="pulse">Retry league data</button></div></div>`; }
 }
 $("pulse-season").addEventListener("change",()=>{pulseLoaded=false;$("pulse-content").innerHTML='<div class="panel empty-state"><div class="loading">LOADING HISTORICAL PULSE…</div></div>';loadPulse();});
