@@ -18,6 +18,8 @@ from collections.abc import Mapping
 import pandas as pd
 
 REST_CAP = 10  # days; longer breaks (injury, all-star) aren't "more rested"
+# game logs date games by their US Eastern calendar day
+GAME_DAY_TZ = "America/New_York"
 
 # neutral fill values when opponent/team context is unavailable
 _LEAGUE_AVG_DRTG = 112.0
@@ -377,7 +379,9 @@ def team_rest_features(
     df = _prepare(team_games).sort_values("GAME_DATE")
     when = pd.Timestamp(tipoff) if tipoff is not None else pd.Timestamp.now(tz="UTC")
     if when.tzinfo is not None:
-        when = when.tz_localize(None)
+        # an aware tip-off (UTC) -> its Eastern game day; a 7:30 pm ET tip is
+        # 00:30 UTC the next day
+        when = when.tz_convert(GAME_DAY_TZ).tz_localize(None)
     date = when.normalize()
     rows = {}
     for team, dates in df.groupby("TEAM_ABBREVIATION")["GAME_DATE"]:
@@ -418,20 +422,48 @@ def matchup_features(
     return pd.DataFrame([row])
 
 
+def tipoff_utc(schedule: pd.DataFrame) -> pd.Series:
+    """Real UTC tip-off times from a schedule frame (see :func:`upcoming_games`).
+
+    ``gameDateTimeUTC`` where present; a row missing it falls back to
+    ``gameDateTimeEst`` read as Eastern wall-clock time.
+    """
+    tip = pd.Series(pd.NaT, index=schedule.index, dtype="datetime64[ns, UTC]")
+    if "gameDateTimeUTC" in schedule:
+        tip = pd.to_datetime(
+            schedule["gameDateTimeUTC"], format="ISO8601", utc=True, errors="coerce"
+        )
+    if "gameDateTimeEst" in schedule and tip.isna().any():
+        wall = pd.to_datetime(
+            schedule["gameDateTimeEst"], format="ISO8601", utc=True, errors="coerce"
+        )
+        eastern = (
+            wall.dt.tz_localize(None)
+            .dt.tz_localize(GAME_DAY_TZ, ambiguous="NaT", nonexistent="shift_forward")
+            .dt.tz_convert("UTC")
+        )
+        tip = tip.fillna(eastern)
+    return tip
+
+
 def upcoming_games(schedule: pd.DataFrame, today: pd.Timestamp | None = None) -> pd.DataFrame:
     """The next slate of unplayed games: one row per game, tricodes + tipoff.
 
-    Uses gameStatus 1 (scheduled). Returns the earliest upcoming date's
-    games only; empty frame in the offseason.
+    Uses gameStatus 1 (scheduled). Returns the earliest upcoming Eastern
+    game day's games only; empty frame in the offseason. ``tipoff`` is UTC.
+
+    The schedule's ``gameDateTimeEst`` is Eastern wall-clock time despite its
+    "Z" suffix (3:00 pm ET reads ``15:00:00Z``); ``gameDateTimeUTC`` is the
+    real UTC time and is preferred.
     """
     df = schedule.copy()
-    df["tipoff"] = pd.to_datetime(df["gameDateTimeEst"], format="ISO8601", utc=True)
+    df["tipoff"] = tipoff_utc(df)
     today = today or pd.Timestamp.now(tz="UTC")
     pending = df[(df["gameStatus"] == 1) & (df["tipoff"] >= today)].sort_values("tipoff")
     if pending.empty:
         return pd.DataFrame(columns=["home", "away", "tipoff"])
-    next_date = pending["tipoff"].dt.date.iloc[0]
-    slate = pending[pending["tipoff"].dt.date == next_date]
+    game_day = pending["tipoff"].dt.tz_convert(GAME_DAY_TZ).dt.date
+    slate = pending[game_day == game_day.iloc[0]]
     return pd.DataFrame(
         {
             "home": slate["homeTeam_teamTricode"].to_numpy(),

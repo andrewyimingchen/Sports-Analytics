@@ -21,6 +21,7 @@ from nba_insights.ml.features import (
     rotation_players,
     team_form_features,
     team_form_snapshot,
+    team_rest_features,
     upcoming_games,
 )
 from nba_insights.ml.outcome import _contribution_rank
@@ -401,6 +402,60 @@ def test_fatigue_flags():
     t1 = form[form["TEAM_ABBREVIATION"] == "T1"].reset_index(drop=True)
     assert t1["b2b"].tolist() == [0, 1, 0, 0]  # Jan 2 is a back-to-back
     assert t1["three_in_four"].tolist() == [0, 0, 1, 0]  # Jan 4 is 3rd in 4 days
+
+
+def test_upcoming_games_reads_real_utc_and_groups_by_eastern_game_day():
+    schedule = pd.DataFrame(
+        {
+            "gameStatus": [1, 1, 1],
+            # Est is Eastern wall clock despite the Z; UTC is the real time
+            "gameDateTimeEst": [
+                "2026-12-20T15:00:00Z",
+                "2026-12-20T22:30:00Z",
+                "2026-12-21T19:00:00Z",
+            ],
+            "gameDateTimeUTC": [
+                "2026-12-20T20:00:00Z",
+                "2026-12-21T03:30:00Z",
+                "2026-12-22T00:00:00Z",
+            ],
+            "homeTeam_teamTricode": ["BKN", "LAC", "BOS"],
+            "awayTeam_teamTricode": ["WAS", "IND", "NYK"],
+        }
+    )
+    slate = upcoming_games(schedule, today=pd.Timestamp("2026-12-20T12:00Z"))
+    # the 10:30 pm ET game is the next UTC day but the same Eastern game day
+    assert slate["home"].tolist() == ["BKN", "LAC"]
+    assert slate["tipoff"].iloc[0] == pd.Timestamp("2026-12-20T20:00Z")  # 3:00 pm ET
+
+    est_only = upcoming_games(
+        schedule.drop(columns="gameDateTimeUTC"), today=pd.Timestamp("2026-12-20T12:00Z")
+    )
+    assert est_only["tipoff"].tolist() == slate["tipoff"].tolist()
+
+    # a row missing its UTC time falls back to its Eastern one, not dropped
+    gappy = schedule.assign(gameDateTimeUTC=[None, *schedule["gameDateTimeUTC"].iloc[1:]])
+    assert upcoming_games(gappy, today=pd.Timestamp("2026-12-20T12:00Z"))["home"].tolist() == [
+        "BKN",
+        "LAC",
+    ]
+
+
+def test_rest_uses_the_eastern_game_day_of_a_utc_tipoff():
+    games = pd.DataFrame(
+        {
+            "TEAM_ID": [1],
+            "TEAM_ABBREVIATION": ["T1"],
+            "GAME_ID": ["g1"],
+            "GAME_DATE": ["2026-01-04"],
+            "MATCHUP": ["T1 vs. T2"],
+            "WL": ["W"],
+            "PTS": [100],
+        }
+    )
+    # 7:30 pm ET on Jan 5 is 00:30 UTC on Jan 6: one day of rest, a back-to-back
+    rest = team_rest_features(games, tipoff=pd.Timestamp("2026-01-06T00:30Z"))
+    assert rest.loc["T1", "rest_days"] == 1.0 and rest.loc["T1", "b2b"] == 1
 
 
 def test_upcoming_games_slate():
