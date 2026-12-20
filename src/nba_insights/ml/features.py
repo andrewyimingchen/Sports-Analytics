@@ -423,15 +423,27 @@ def matchup_features(
 
 
 def tipoff_utc(schedule: pd.DataFrame) -> pd.Series:
-    """Real UTC tip-off times from a schedule frame (see :func:`upcoming_games`)."""
+    """Real UTC tip-off times from a schedule frame (see :func:`upcoming_games`).
+
+    ``gameDateTimeUTC`` where present; a row missing it falls back to
+    ``gameDateTimeEst`` read as Eastern wall-clock time.
+    """
+    tip = pd.Series(pd.NaT, index=schedule.index, dtype="datetime64[ns, UTC]")
     if "gameDateTimeUTC" in schedule:
-        return pd.to_datetime(schedule["gameDateTimeUTC"], format="ISO8601", utc=True)
-    wall = pd.to_datetime(schedule["gameDateTimeEst"], format="ISO8601", utc=True)
-    return (
-        wall.dt.tz_localize(None)
-        .dt.tz_localize(GAME_DAY_TZ, ambiguous="NaT", nonexistent="shift_forward")
-        .dt.tz_convert("UTC")
-    )
+        tip = pd.to_datetime(
+            schedule["gameDateTimeUTC"], format="ISO8601", utc=True, errors="coerce"
+        )
+    if "gameDateTimeEst" in schedule and tip.isna().any():
+        wall = pd.to_datetime(
+            schedule["gameDateTimeEst"], format="ISO8601", utc=True, errors="coerce"
+        )
+        eastern = (
+            wall.dt.tz_localize(None)
+            .dt.tz_localize(GAME_DAY_TZ, ambiguous="NaT", nonexistent="shift_forward")
+            .dt.tz_convert("UTC")
+        )
+        tip = tip.fillna(eastern)
+    return tip
 
 
 def upcoming_games(schedule: pd.DataFrame, today: pd.Timestamp | None = None) -> pd.DataFrame:

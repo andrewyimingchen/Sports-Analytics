@@ -433,6 +433,13 @@ def test_upcoming_games_reads_real_utc_and_groups_by_eastern_game_day():
     )
     assert est_only["tipoff"].tolist() == slate["tipoff"].tolist()
 
+    # a row missing its UTC time falls back to its Eastern one, not dropped
+    gappy = schedule.assign(gameDateTimeUTC=[None, *schedule["gameDateTimeUTC"].iloc[1:]])
+    assert upcoming_games(gappy, today=pd.Timestamp("2026-12-20T12:00Z"))["home"].tolist() == [
+        "BKN",
+        "LAC",
+    ]
+
 
 def test_rest_uses_the_eastern_game_day_of_a_utc_tipoff():
     games = pd.DataFrame(
