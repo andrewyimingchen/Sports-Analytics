@@ -23,7 +23,7 @@ Environment=POSSESSION_LAB_API_PORT=8000
 # Optional overrides and secrets (POSSESSION_LAB_API_HOST=0.0.0.0,
 # POSSESSION_LAB_API_KEY=...), chmod 600; "-" = may be absent.
 EnvironmentFile=-%h/.config/possession-lab/env
-ExecStart=%h/.local/bin/uv run --frozen --no-sync uvicorn nba_insights.api:app --host ${POSSESSION_LAB_API_HOST} --port ${POSSESSION_LAB_API_PORT}
+ExecStart=%h/.local/bin/uv run --frozen --no-sync uvicorn nba_insights.api:app --host ${POSSESSION_LAB_API_HOST} --port ${POSSESSION_LAB_API_PORT} --workers 1
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=yes
