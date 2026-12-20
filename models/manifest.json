@@ -141,24 +141,24 @@
     "train": {
       "artifacts": {
         "metrics.json": {
-          "bytes": 1117,
-          "sha256": "0ca95a098e286712d7a077a4efcfff6d37ce1ea10d4cdfbebbb2456dcdc7084b"
+          "bytes": 1116,
+          "sha256": "d8a98df6206da7625f1e1f91c136df7d59ced86a29b2c70ca8bcdf8f799a212b"
         },
         "outcome.joblib": {
           "bytes": 2321,
-          "sha256": "cdb0020ba6625a08d263826cbff2d3a73020288113ec9b58ea4b585f6eed85a1"
+          "sha256": "e7def61ef7640fc6f45cd0485de1ea2963ba7afd5dc07f58688ea577f708dce7"
         },
         "points.joblib": {
           "bytes": 6277,
-          "sha256": "f3a8629f596196982d6289817df21fffda2a944ce1333ce98caf5f0a030356c3"
+          "sha256": "82b1659ca87e88e61dd1d29a632a7c118a6fe5bd90039e1758bc48963595ef9e"
         },
         "win_curve.joblib": {
           "bytes": 32,
-          "sha256": "7d1c9d2f6583e7eb558e4d32a6c1d4073ef10188567ffb5bfef59b06e280c96a"
+          "sha256": "840cc36d7177d34f3e8e0b37fb79a37fc7b858127a4d05e414aceb901d87745f"
         }
       },
       "code": {
-        "git_commit": "2bc868619a05e06a5a30df57f03413d03ac037da",
+        "git_commit": "0bd5c2fa01150c6a115561536f0fb34a273ec7af",
         "git_dirty": false,
         "libraries": {
           "joblib": "1.5.3",
@@ -182,13 +182,13 @@
         "train_seasons": 3
       },
       "data": {
-        "dev_season": "2024-25",
-        "holdout_cutoff": "2026-04-12",
-        "holdout_season": "2025-26",
+        "dev_season": "2025-26",
+        "holdout_cutoff": "2026-12-15",
+        "holdout_season": "2026-27",
         "train_seasons": [
-          "2022-23",
           "2023-24",
-          "2024-25"
+          "2024-25",
+          "2025-26"
         ]
       },
       "feature_schema": {
@@ -290,178 +290,172 @@
       },
       "metrics": {
         "outcome": {
-          "C": 0.25,
-          "accuracy": 0.7020408163265306,
-          "baseline_accuracy": 0.5542857142857143,
-          "baseline_log_loss": 0.6872416687999924,
-          "log_loss": 0.588704545744708,
-          "n_games": 1225
+          "C": 0.5,
+          "accuracy": 0.6535433070866141,
+          "baseline_accuracy": 0.5091863517060368,
+          "baseline_log_loss": 0.6929783929479783,
+          "log_loss": 0.6310956652255094,
+          "n_games": 381
         },
         "points": {
-          "baseline_mae": 4.7162186379928315,
-          "interval_coverage": 0.803763440860215,
+          "baseline_mae": 4.7459970164097465,
+          "interval_coverage": 0.7956240676280457,
           "line": {
             "AST": {
-              "baseline_mae": 1.3865874363327673,
-              "mae": 1.3626066171614908
+              "baseline_mae": 1.3903281949278965,
+              "mae": 1.363098311602487
             },
             "FG3M": {
-              "baseline_mae": 0.9181428032446706,
-              "mae": 0.9166167709756697
+              "baseline_mae": 0.9677026355047241,
+              "mae": 0.9516263174587782
             },
             "PTS": {
-              "baseline_mae": 4.7162186379928315,
-              "mae": 4.580501817931055
+              "baseline_mae": 4.7459970164097465,
+              "mae": 4.669020683373178
             },
             "REB": {
-              "baseline_mae": 1.9478305980003772,
-              "mae": 1.9021576176653758
+              "baseline_mae": 1.9286921929388365,
+              "mae": 1.8954968446611757
             },
             "STL": {
-              "baseline_mae": 0.7480946991133749,
-              "mae": 0.7245332278024283
+              "baseline_mae": 0.7428145201392342,
+              "mae": 0.7255842155229475
             }
           },
-          "mae": 4.580501817931055,
-          "n_games": 21204
+          "mae": 4.669020683373178,
+          "n_games": 4022
         },
-        "win_curve_slope": 0.02798369248034133
+        "win_curve_slope": 0.027224452707967757
       },
       "models": {
         "lineup": "lineup-blend-v1",
         "outcome": "logistic-outcome-v1",
         "player_points": "player-points-v2-statline"
       },
-      "recorded_at": "2026-11-19T11:01:24+00:00",
+      "recorded_at": "2026-12-16T23:44:04+00:00",
       "sources": {
-        "count": 74,
-        "fingerprint": "d651e1b611e7b3b6",
+        "count": 73,
+        "fingerprint": "da3004ad2d31be59",
         "snapshots": [
           {
-            "fetched_at": "2026-11-18T11:06:05.394052+00:00",
-            "fingerprint": "958fa6d670e34245",
+            "fetched_at": "2026-12-16T23:38:51.485434+00:00",
+            "fingerprint": "7929ae37ed86a4a1",
             "key": "career_stats/1626164",
             "rows": 12
           },
           {
-            "fetched_at": "2026-11-18T11:05:58.670462+00:00",
-            "fingerprint": "82447e49449679c7",
-            "key": "career_stats/1627734",
-            "rows": 13
-          },
-          {
-            "fetched_at": "2026-11-18T11:05:35.270507+00:00",
-            "fingerprint": "b2d0539566f11d1d",
+            "fetched_at": "2026-12-16T23:38:37.508447+00:00",
+            "fingerprint": "1f173623dd8e7ebc",
             "key": "career_stats/1627750",
             "rows": 10
           },
           {
-            "fetched_at": "2026-11-18T11:05:49.661518+00:00",
-            "fingerprint": "8da36e640c539a6e",
-            "key": "career_stats/1627759",
-            "rows": 11
+            "fetched_at": "2026-12-16T23:38:53.272806+00:00",
+            "fingerprint": "64913eebb98fbb0e",
+            "key": "career_stats/1628369",
+            "rows": 10
           },
           {
-            "fetched_at": "2026-11-18T11:05:51.460057+00:00",
-            "fingerprint": "ed6f3508a62b00bd",
+            "fetched_at": "2026-12-16T23:38:48.451717+00:00",
+            "fingerprint": "4ccd01c378430f15",
             "key": "career_stats/1628973",
             "rows": 9
           },
           {
-            "fetched_at": "2026-11-18T11:05:44.264200+00:00",
-            "fingerprint": "bb37805b5aafa8fe",
-            "key": "career_stats/1629027",
-            "rows": 11
+            "fetched_at": "2026-12-16T23:39:02.703867+00:00",
+            "fingerprint": "27fb2e605f68335a",
+            "key": "career_stats/1628983",
+            "rows": 9
           },
           {
-            "fetched_at": "2026-11-18T11:05:37.078481+00:00",
-            "fingerprint": "e8822709e35cf4a6",
+            "fetched_at": "2026-12-16T23:38:29.616032+00:00",
+            "fingerprint": "6f5ae2d6781a9a9b",
             "key": "career_stats/1629029",
             "rows": 11
           },
           {
-            "fetched_at": "2026-11-18T11:05:56.868056+00:00",
-            "fingerprint": "15c7d69e5094897f",
-            "key": "career_stats/1629628",
-            "rows": 10
+            "fetched_at": "2026-12-16T23:39:00.970827+00:00",
+            "fingerprint": "081c3aba3a61d490",
+            "key": "career_stats/1629631",
+            "rows": 12
           },
           {
-            "fetched_at": "2026-11-18T11:05:38.861040+00:00",
-            "fingerprint": "4edb4a2e6d4ccd1c",
+            "fetched_at": "2026-12-16T23:38:46.548847+00:00",
+            "fingerprint": "593bd710ab011124",
             "key": "career_stats/1630178",
             "rows": 7
           },
           {
-            "fetched_at": "2026-11-18T11:05:46.066187+00:00",
-            "fingerprint": "d081a452534331fe",
+            "fetched_at": "2026-12-16T23:39:08.121502+00:00",
+            "fingerprint": "053a47e68afe64b1",
             "key": "career_stats/1630217",
             "rows": 7
           },
           {
-            "fetched_at": "2026-11-18T11:05:31.727752+00:00",
-            "fingerprint": "25a92b9f9283e0c5",
+            "fetched_at": "2026-12-16T23:38:41.143354+00:00",
+            "fingerprint": "930b6ed56522e1e2",
             "key": "career_stats/1630532",
             "rows": 6
           },
           {
-            "fetched_at": "2026-11-18T11:05:53.218671+00:00",
-            "fingerprint": "42a42a1977f0a58f",
-            "key": "career_stats/1630552",
-            "rows": 6
-          },
-          {
-            "fetched_at": "2026-11-18T11:05:40.663006+00:00",
-            "fingerprint": "5d62b88ffc441c57",
+            "fetched_at": "2026-12-16T23:38:42.966360+00:00",
+            "fingerprint": "a10334eb4828ccf5",
             "key": "career_stats/1630558",
             "rows": 8
           },
           {
-            "fetched_at": "2026-11-18T11:05:42.463214+00:00",
-            "fingerprint": "69fca2004292b9f7",
+            "fetched_at": "2026-12-16T23:38:39.337311+00:00",
+            "fingerprint": "f943a11b5596cfbf",
             "key": "career_stats/1630559",
             "rows": 6
           },
           {
-            "fetched_at": "2026-11-18T11:05:55.067936+00:00",
-            "fingerprint": "cdc9c23e0f3dc5c9",
-            "key": "career_stats/1630578",
+            "fetched_at": "2026-12-16T23:38:44.680849+00:00",
+            "fingerprint": "b942fe004b92c1aa",
+            "key": "career_stats/1630567",
             "rows": 6
           },
           {
-            "fetched_at": "2026-11-18T11:05:47.858521+00:00",
-            "fingerprint": "08067766212adfa8",
+            "fetched_at": "2026-12-16T23:38:55.019370+00:00",
+            "fingerprint": "ca48351abc859e6b",
             "key": "career_stats/1630595",
             "rows": 6
           },
           {
-            "fetched_at": "2026-11-18T11:06:07.279547+00:00",
-            "fingerprint": "891e5af19dea3430",
-            "key": "career_stats/1631095",
-            "rows": 5
+            "fetched_at": "2026-12-16T23:39:06.334867+00:00",
+            "fingerprint": "3fc9d2c13679def2",
+            "key": "career_stats/1641718",
+            "rows": 4
           },
           {
-            "fetched_at": "2026-11-18T11:05:29.862712+00:00",
-            "fingerprint": "b37e76e7c8bd9cf9",
+            "fetched_at": "2026-12-16T23:38:57.216914+00:00",
+            "fingerprint": "9506e945e39828af",
+            "key": "career_stats/1642843",
+            "rows": 2
+          },
+          {
+            "fetched_at": "2026-12-16T23:38:58.955910+00:00",
+            "fingerprint": "9b59a0ae248bd3d3",
+            "key": "career_stats/1643407",
+            "rows": 1
+          },
+          {
+            "fetched_at": "2026-12-16T23:38:27.491532+00:00",
+            "fingerprint": "1765dc6a07c19390",
             "key": "career_stats/1643411",
             "rows": 1
           },
           {
-            "fetched_at": "2026-11-18T11:06:03.661560+00:00",
-            "fingerprint": "8a841339e9cc353c",
+            "fetched_at": "2026-12-16T23:39:04.527302+00:00",
+            "fingerprint": "ea50316dc85de9b3",
             "key": "career_stats/203076",
             "rows": 17
           },
           {
-            "fetched_at": "2026-11-18T11:05:33.457745+00:00",
-            "fingerprint": "13a709bfd67c4840",
+            "fetched_at": "2026-12-16T23:38:35.552675+00:00",
+            "fingerprint": "93c6f7e64bf9b0b5",
             "key": "career_stats/203999",
             "rows": 12
-          },
-          {
-            "fetched_at": "2026-07-14T22:34:34.340263+00:00",
-            "fingerprint": "01c904a7d47647de",
-            "key": "game_finder/P/2021-22",
-            "rows": 26039
           },
           {
             "fetched_at": "2026-07-14T20:37:42.314800+00:00",
@@ -488,10 +482,10 @@
             "rows": 26651
           },
           {
-            "fetched_at": "2026-07-15T01:18:32.067573+00:00",
-            "fingerprint": "cdde468c85583c33",
-            "key": "game_finder/T/2020-21",
-            "rows": 2160
+            "fetched_at": "2026-12-16T23:43:58.901770+00:00",
+            "fingerprint": "23d2fb554bd02701",
+            "key": "game_finder/P/2026-27",
+            "rows": 8436
           },
           {
             "fetched_at": "2026-07-15T01:18:32.630280+00:00",
@@ -518,266 +512,266 @@
             "rows": 2460
           },
           {
-            "fetched_at": "2026-10-14T02:00:11.803374+00:00",
-            "fingerprint": "acc29e5fcdc0f21c",
+            "fetched_at": "2026-11-24T01:27:54.473096+00:00",
+            "fingerprint": "7febc269e5704c10",
             "key": "game_finder/T/2025-26",
             "rows": 2460
           },
           {
-            "fetched_at": "2026-11-18T11:05:28.492205+00:00",
-            "fingerprint": "80fa69c608898af4",
+            "fetched_at": "2026-12-16T23:38:25.665345+00:00",
+            "fingerprint": "fba2df312c07b269",
             "key": "game_finder/T/2026-27",
-            "rows": 420
+            "rows": 764
           },
           {
-            "fetched_at": "2026-11-18T11:06:06.060856+00:00",
-            "fingerprint": "b4c5d50dd9b8c0f0",
+            "fetched_at": "2026-12-16T23:38:52.083917+00:00",
+            "fingerprint": "afb41909089b6aa2",
             "key": "game_log/v2/1626164/2026-27",
-            "rows": 13
+            "rows": 25
           },
           {
-            "fetched_at": "2026-11-18T11:05:59.269102+00:00",
-            "fingerprint": "5503bb8bd1129812",
-            "key": "game_log/v2/1627734/2026-27",
-            "rows": 12
-          },
-          {
-            "fetched_at": "2026-11-18T11:05:35.886923+00:00",
-            "fingerprint": "64cc60878bcfdda3",
+            "fetched_at": "2026-12-16T23:38:38.489195+00:00",
+            "fingerprint": "f159663efe7ce0f7",
             "key": "game_log/v2/1627750/2026-27",
-            "rows": 12
+            "rows": 23
           },
           {
-            "fetched_at": "2026-11-18T11:05:50.262336+00:00",
-            "fingerprint": "35a582b9a35ae604",
-            "key": "game_log/v2/1627759/2026-27",
-            "rows": 14
+            "fetched_at": "2026-12-16T23:38:53.785901+00:00",
+            "fingerprint": "018c090a1af196c4",
+            "key": "game_log/v2/1628369/2026-27",
+            "rows": 23
           },
           {
-            "fetched_at": "2026-11-18T11:05:52.061110+00:00",
-            "fingerprint": "dc52d172e3cf7cd8",
+            "fetched_at": "2026-12-16T23:38:48.938993+00:00",
+            "fingerprint": "9dda49500c788f45",
             "key": "game_log/v2/1628973/2026-27",
-            "rows": 14
+            "rows": 26
           },
           {
-            "fetched_at": "2026-11-18T11:05:44.856578+00:00",
-            "fingerprint": "86f4899fc0aba9e0",
-            "key": "game_log/v2/1629027/2026-27",
-            "rows": 15
+            "fetched_at": "2026-12-16T23:39:03.317782+00:00",
+            "fingerprint": "fe43893347902a81",
+            "key": "game_log/v2/1628983/2026-27",
+            "rows": 24
           },
           {
-            "fetched_at": "2026-11-18T11:05:37.674046+00:00",
-            "fingerprint": "a2698a30eb5bab52",
+            "fetched_at": "2026-12-16T23:38:31.547366+00:00",
+            "fingerprint": "3730c4330005849c",
             "key": "game_log/v2/1629029/2026-27",
-            "rows": 13
+            "rows": 21
           },
           {
-            "fetched_at": "2026-11-18T11:05:57.473257+00:00",
-            "fingerprint": "eca9cb1d2cf40f0b",
-            "key": "game_log/v2/1629628/2026-27",
-            "rows": 14
+            "fetched_at": "2026-12-16T23:39:01.564510+00:00",
+            "fingerprint": "a0b2998f302612aa",
+            "key": "game_log/v2/1629631/2026-27",
+            "rows": 22
           },
           {
-            "fetched_at": "2026-11-18T11:05:39.503704+00:00",
-            "fingerprint": "eb4ae9bc327a5ca5",
+            "fetched_at": "2026-12-16T23:38:47.474045+00:00",
+            "fingerprint": "b346a0ee363d99e5",
             "key": "game_log/v2/1630178/2026-27",
-            "rows": 15
+            "rows": 26
           },
           {
-            "fetched_at": "2026-11-18T11:05:46.655743+00:00",
-            "fingerprint": "170318942ffa7c3c",
+            "fetched_at": "2026-12-16T23:39:08.793314+00:00",
+            "fingerprint": "4b37dc59445212ad",
             "key": "game_log/v2/1630217/2026-27",
-            "rows": 12
+            "rows": 23
           },
           {
-            "fetched_at": "2026-11-18T11:05:32.255710+00:00",
-            "fingerprint": "3b6e020232a9aa3a",
+            "fetched_at": "2026-12-16T23:38:41.709335+00:00",
+            "fingerprint": "798566536d980cc4",
             "key": "game_log/v2/1630532/2026-27",
-            "rows": 13
+            "rows": 23
           },
           {
-            "fetched_at": "2026-11-18T11:05:53.876379+00:00",
-            "fingerprint": "a378be7cb4d1ea39",
-            "key": "game_log/v2/1630552/2026-27",
-            "rows": 11
-          },
-          {
-            "fetched_at": "2026-11-18T11:05:41.255174+00:00",
-            "fingerprint": "566c9a439b0e741f",
+            "fetched_at": "2026-12-16T23:38:43.570043+00:00",
+            "fingerprint": "0021da9e1d009336",
             "key": "game_log/v2/1630558/2026-27",
-            "rows": 14
+            "rows": 25
           },
           {
-            "fetched_at": "2026-11-18T11:05:43.051999+00:00",
-            "fingerprint": "c818554d8e6bfc5c",
+            "fetched_at": "2026-12-16T23:38:39.927883+00:00",
+            "fingerprint": "e8568835dd5fe663",
             "key": "game_log/v2/1630559/2026-27",
-            "rows": 12
+            "rows": 19
           },
           {
-            "fetched_at": "2026-11-18T11:05:55.668401+00:00",
-            "fingerprint": "fbab552013caf561",
-            "key": "game_log/v2/1630578/2026-27",
-            "rows": 13
+            "fetched_at": "2026-12-16T23:38:45.339245+00:00",
+            "fingerprint": "b05252158288c922",
+            "key": "game_log/v2/1630567/2026-27",
+            "rows": 19
           },
           {
-            "fetched_at": "2026-11-18T11:05:48.461922+00:00",
-            "fingerprint": "26f06fbdcd058323",
+            "fetched_at": "2026-12-16T23:38:55.535522+00:00",
+            "fingerprint": "d669017d5cf11d94",
             "key": "game_log/v2/1630595/2026-27",
-            "rows": 13
-          },
-          {
-            "fetched_at": "2026-11-18T11:06:07.864790+00:00",
-            "fingerprint": "80a63f5a5e3f7d19",
-            "key": "game_log/v2/1631095/2026-27",
             "rows": 15
           },
           {
-            "fetched_at": "2026-11-18T11:05:30.464005+00:00",
-            "fingerprint": "5663fbd15c7435a3",
+            "fetched_at": "2026-12-16T23:39:06.939983+00:00",
+            "fingerprint": "efc27bcb288b374f",
+            "key": "game_log/v2/1641718/2026-27",
+            "rows": 26
+          },
+          {
+            "fetched_at": "2026-12-16T23:38:57.746736+00:00",
+            "fingerprint": "ad9a81fb21135453",
+            "key": "game_log/v2/1642843/2026-27",
+            "rows": 23
+          },
+          {
+            "fetched_at": "2026-12-16T23:38:59.554132+00:00",
+            "fingerprint": "5e604682a63c8fc3",
+            "key": "game_log/v2/1643407/2026-27",
+            "rows": 22
+          },
+          {
+            "fetched_at": "2026-12-16T23:38:28.173951+00:00",
+            "fingerprint": "809f9242391b8da0",
             "key": "game_log/v2/1643411/2026-27",
-            "rows": 13
+            "rows": 24
           },
           {
-            "fetched_at": "2026-11-18T11:06:04.261315+00:00",
-            "fingerprint": "38586a72a63aa701",
+            "fetched_at": "2026-12-16T23:39:05.251552+00:00",
+            "fingerprint": "fc5727880f92916d",
             "key": "game_log/v2/203076/2026-27",
-            "rows": 13
+            "rows": 23
           },
           {
-            "fetched_at": "2026-11-18T11:05:34.081965+00:00",
-            "fingerprint": "2dfcfe16947f38dc",
+            "fetched_at": "2026-12-16T23:38:36.531094+00:00",
+            "fingerprint": "348c3784b8bb24e3",
             "key": "game_log/v2/203999/2026-27",
-            "rows": 12
+            "rows": 24
           },
           {
-            "fetched_at": "2026-11-18T11:05:28.716171+00:00",
-            "fingerprint": "7c15dd889c4c4f48",
+            "fetched_at": "2026-12-16T23:38:26.231923+00:00",
+            "fingerprint": "32e6dc7a6418da40",
             "key": "league_player_stats/2026-27/PerGame",
-            "rows": 471
+            "rows": 498
           },
           {
-            "fetched_at": "2026-11-18T11:06:06.690851+00:00",
-            "fingerprint": "bd3ca64ecd1fb947",
+            "fetched_at": "2026-12-16T23:38:52.751697+00:00",
+            "fingerprint": "2be01a3d7642694c",
             "key": "shot_chart/1626164/2026-27",
-            "rows": 226
+            "rows": 448
           },
           {
-            "fetched_at": "2026-11-18T11:06:03.063703+00:00",
-            "fingerprint": "0df046adf0e09933",
-            "key": "shot_chart/1627734/2026-27",
-            "rows": 105
-          },
-          {
-            "fetched_at": "2026-11-18T11:05:36.469526+00:00",
-            "fingerprint": "b5de85ac4c747347",
+            "fetched_at": "2026-12-16T23:38:38.741783+00:00",
+            "fingerprint": "37b9dfece79857ca",
             "key": "shot_chart/1627750/2026-27",
-            "rows": 206
+            "rows": 390
           },
           {
-            "fetched_at": "2026-11-18T11:05:50.866105+00:00",
-            "fingerprint": "92acf96737b077df",
-            "key": "shot_chart/1627759/2026-27",
-            "rows": 237
+            "fetched_at": "2026-12-16T23:38:54.413105+00:00",
+            "fingerprint": "32976b4a7edd69bb",
+            "key": "shot_chart/1628369/2026-27",
+            "rows": 459
           },
           {
-            "fetched_at": "2026-11-18T11:05:52.672110+00:00",
-            "fingerprint": "f12045e2102615d6",
+            "fetched_at": "2026-12-16T23:38:50.829796+00:00",
+            "fingerprint": "8cc16cd9f374a555",
             "key": "shot_chart/1628973/2026-27",
-            "rows": 294
+            "rows": 551
           },
           {
-            "fetched_at": "2026-11-18T11:05:45.471306+00:00",
-            "fingerprint": "f7528598681ee9d9",
-            "key": "shot_chart/1629027/2026-27",
-            "rows": 193
+            "fetched_at": "2026-12-16T23:39:03.871194+00:00",
+            "fingerprint": "c5322b6d51809ec5",
+            "key": "shot_chart/1628983/2026-27",
+            "rows": 572
           },
           {
-            "fetched_at": "2026-11-18T11:05:38.262257+00:00",
-            "fingerprint": "7bd2351dc44295cf",
+            "fetched_at": "2026-12-16T23:38:34.965750+00:00",
+            "fingerprint": "aa23bd9bdc3705cd",
             "key": "shot_chart/1629029/2026-27",
-            "rows": 330
+            "rows": 531
           },
           {
-            "fetched_at": "2026-11-18T11:05:58.086048+00:00",
-            "fingerprint": "dd01d7745c968298",
-            "key": "shot_chart/1629628/2026-27",
-            "rows": 239
+            "fetched_at": "2026-12-16T23:39:02.055228+00:00",
+            "fingerprint": "b9fa17848c2155c8",
+            "key": "shot_chart/1629631/2026-27",
+            "rows": 255
           },
           {
-            "fetched_at": "2026-11-18T11:05:40.076703+00:00",
-            "fingerprint": "82be817e99f06825",
+            "fetched_at": "2026-12-16T23:38:47.756746+00:00",
+            "fingerprint": "482f167cc47fb83f",
             "key": "shot_chart/1630178/2026-27",
-            "rows": 266
+            "rows": 445
           },
           {
-            "fetched_at": "2026-11-18T11:05:47.283075+00:00",
-            "fingerprint": "3ced83ad1973b725",
+            "fetched_at": "2026-12-16T23:39:09.306982+00:00",
+            "fingerprint": "d2ff5a878614fb59",
             "key": "shot_chart/1630217/2026-27",
-            "rows": 174
+            "rows": 328
           },
           {
-            "fetched_at": "2026-11-18T11:05:32.860565+00:00",
-            "fingerprint": "0ca3098fde8dd051",
+            "fetched_at": "2026-12-16T23:38:42.437332+00:00",
+            "fingerprint": "076dcd8a9114e858",
             "key": "shot_chart/1630532/2026-27",
-            "rows": 248
+            "rows": 445
           },
           {
-            "fetched_at": "2026-11-18T11:05:54.470936+00:00",
-            "fingerprint": "99616bb21fba10b6",
-            "key": "shot_chart/1630552/2026-27",
-            "rows": 177
-          },
-          {
-            "fetched_at": "2026-11-18T11:05:41.859339+00:00",
-            "fingerprint": "fdbe912af6ecd439",
+            "fetched_at": "2026-12-16T23:38:44.172886+00:00",
+            "fingerprint": "783d24d88f5bba12",
             "key": "shot_chart/1630558/2026-27",
-            "rows": 173
+            "rows": 292
           },
           {
-            "fetched_at": "2026-11-18T11:05:43.654655+00:00",
-            "fingerprint": "0f355268ea9987e9",
+            "fetched_at": "2026-12-16T23:38:40.576722+00:00",
+            "fingerprint": "9842c0d88ae15f0d",
             "key": "shot_chart/1630559/2026-27",
-            "rows": 189
+            "rows": 323
           },
           {
-            "fetched_at": "2026-11-18T11:05:56.264134+00:00",
-            "fingerprint": "6de2b95f312f19fc",
-            "key": "shot_chart/1630578/2026-27",
-            "rows": 199
+            "fetched_at": "2026-12-16T23:38:45.954373+00:00",
+            "fingerprint": "0b2811bfabf2effc",
+            "key": "shot_chart/1630567/2026-27",
+            "rows": 431
           },
           {
-            "fetched_at": "2026-11-18T11:05:49.070660+00:00",
-            "fingerprint": "210a226bc9545625",
+            "fetched_at": "2026-12-16T23:38:56.651562+00:00",
+            "fingerprint": "41ebc7541ad1f9e7",
             "key": "shot_chart/1630595/2026-27",
-            "rows": 243
+            "rows": 274
           },
           {
-            "fetched_at": "2026-11-18T11:06:08.465991+00:00",
-            "fingerprint": "81e1524c6cb4647a",
-            "key": "shot_chart/1631095/2026-27",
-            "rows": 181
+            "fetched_at": "2026-12-16T23:39:07.512603+00:00",
+            "fingerprint": "5b1cef0cff0212a5",
+            "key": "shot_chart/1641718/2026-27",
+            "rows": 393
           },
           {
-            "fetched_at": "2026-11-18T11:05:31.091283+00:00",
-            "fingerprint": "38dc5df4ff97f5a6",
+            "fetched_at": "2026-12-16T23:38:58.345411+00:00",
+            "fingerprint": "1c43d5bf25e5a194",
+            "key": "shot_chart/1642843/2026-27",
+            "rows": 418
+          },
+          {
+            "fetched_at": "2026-12-16T23:39:00.171392+00:00",
+            "fingerprint": "4053c7a0fdc8bd03",
+            "key": "shot_chart/1643407/2026-27",
+            "rows": 327
+          },
+          {
+            "fetched_at": "2026-12-16T23:38:28.722217+00:00",
+            "fingerprint": "8bb25889bf959a8c",
             "key": "shot_chart/1643411/2026-27",
-            "rows": 295
+            "rows": 548
           },
           {
-            "fetched_at": "2026-11-18T11:06:04.872291+00:00",
-            "fingerprint": "8410def5b660c31f",
+            "fetched_at": "2026-12-16T23:39:05.680176+00:00",
+            "fingerprint": "dd270fa7399749fa",
             "key": "shot_chart/203076/2026-27",
-            "rows": 234
+            "rows": 408
           },
           {
-            "fetched_at": "2026-11-18T11:05:34.667474+00:00",
-            "fingerprint": "57440ce3c090f78b",
+            "fetched_at": "2026-12-16T23:38:36.816794+00:00",
+            "fingerprint": "d830dba72e6ba44b",
             "key": "shot_chart/203999/2026-27",
-            "rows": 219
+            "rows": 419
           },
           {
-            "fetched_at": "2026-11-18T11:05:29.275136+00:00",
-            "fingerprint": "1ba6c2256ce162bf",
+            "fetched_at": "2026-12-16T23:38:26.890145+00:00",
+            "fingerprint": "5e4b179a864c90aa",
             "key": "standings/2026-27",
             "rows": 30
           }
@@ -787,5 +781,5 @@
     }
   },
   "schema_version": "model-manifest-v1",
-  "updated_at": "2026-11-19T11:01:24+00:00"
+  "updated_at": "2026-12-16T23:44:04+00:00"
 }
