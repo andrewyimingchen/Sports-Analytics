@@ -25,7 +25,10 @@ Use Node.js 24 LTS, the version CI uses (Node 20 reached end of life in April 20
 uv run uvicorn nba_insights.api:app --host 0.0.0.0 --port 8000
 ```
 
-Then start Expo:
+Then start Expo. If you use nvm, run `nvm install` in `mobile/` before
+installing dependencies. It reads the included `.nvmrc`. In subsequent shells
+run `nvm use` from that directory. If Metro reports `configs.toReversed is not
+a function`, check that `node -v` shows v24 in the terminal running Expo.
 
 ```bash
 cd mobile
