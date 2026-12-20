@@ -31,7 +31,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from nba_insights.config import DATA_DIR, MODELS_DIR, current_season
+from nba_insights.config import DATA_DIR, DRIFT_PATH, current_season
 from nba_insights.errors import EXPECTED_ERRORS, reason_for
 from nba_insights.ingest import NBAClient, serving_client
 from nba_insights.ml import GameOutcomeModel
@@ -51,7 +51,6 @@ from nba_insights.warm import warm
 logger = logging.getLogger(__name__)
 
 RUN_LOG_PATH = DATA_DIR / "pipeline.jsonl"
-DRIFT_PATH = MODELS_DIR / "drift.json"
 RETRAIN_DAYS = 7
 PBP_WINDOW_DAYS = 14
 WEBHOOK_ENV = "POSSESSION_LAB_ALERT_WEBHOOK"

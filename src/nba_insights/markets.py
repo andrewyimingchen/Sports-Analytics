@@ -28,6 +28,7 @@ write, and rewrites the previous game day's note once with its results.
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -53,7 +54,7 @@ from nba_insights.analysis.slate_note import (
     render_note,
     slate_table,
 )
-from nba_insights.config import calendar_season
+from nba_insights.config import DRIFT_PATH, calendar_season
 from nba_insights.errors import EXPECTED_ERRORS, reason_for
 from nba_insights.ingest import NBAClient, serving_client
 
@@ -261,6 +262,15 @@ def day_injuries(client: NBAClient, date: str) -> tuple[pd.DataFrame, pd.Timesta
         return pd.DataFrame(), report_at
 
 
+def load_drift(path: Path = DRIFT_PATH) -> dict | None:
+    """The pipeline's latest drift report, or None when missing or unreadable."""
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return report if isinstance(report, dict) else None
+
+
 def write_note(
     client: NBAClient,
     vault: Path,
@@ -268,8 +278,12 @@ def write_note(
     games: pd.DataFrame,
     now: pd.Timestamp,
     scorecard: pd.DataFrame | None = None,
+    drift: dict | None = None,
 ) -> Path:
-    """Write (or refresh) the note for *date*, keeping the owner's own text."""
+    """Write (or refresh) the note for *date*, keeping the owner's own text.
+
+    *drift* defaults to the pipeline's latest drift report (:func:`load_drift`).
+    """
     snapshots = load_snapshots(client)
     lines = opening_closing(snapshots[snapshots["GAME_DATE"] == date])
     slate = slate_table(lines, games, date)
@@ -287,6 +301,7 @@ def write_note(
         following=(
             dates[position + 1] if position is not None and position + 1 < len(dates) else None
         ),
+        drift=load_drift() if drift is None else drift,
     )
     path = note_path(vault, date)
     existing = path.read_text(encoding="utf-8") if path.exists() else None
