@@ -12,6 +12,53 @@ let pulseData = null;
 let pulseRequest = 0; // only the newest season request may render
 const leaderLabels = {points:"Points",assists:"Assists",rebounds:"Rebounds",threes:"Threes",net_rating:"Net rating",clutch_net:"Clutch net"};
 const leaderStats = {points:"PTS",assists:"AST",rebounds:"REB",threes:"FG3M",net_rating:"NET_RATING",clutch_net:"CLUTCH_NET_RATING"};
+// "Jaren Jackson Jr." -> "Jackson": the surname fits a slate card
+const NAME_SUFFIXES = new Set(["JR.", "JR", "SR.", "SR", "II", "III", "IV"]);
+function surname(name) {
+  const parts = String(name).trim().split(/\s+/);
+  while (parts.length > 1 && NAME_SUFFIXES.has(parts.at(-1).toUpperCase())) parts.pop();
+  return parts.length > 1 ? parts.slice(1).join(" ") : parts[0];
+}
+// Projected top scorer per team on each card, filled in after the slate
+// renders (four requests at a time). Optional: a failed projection leaves
+// the card as it was. The endpoint picks the rotation by minutes, then sorts
+// by projected points, so ask for the whole top five and take the first.
+function updateScorerNote(staleAsOf) {
+  const slate = document.querySelector("#pulse-content .pulse-slate");
+  if (!slate) return;
+  let note = slate.querySelector(".slate-scorer-note");
+  if (!note) {
+    note = document.createElement("p");
+    note.className = "slate-scorer-note";
+    slate.append(note);
+  }
+  const stale = staleAsOf ? ` Player data is from ${escapeHTML(new Date(staleAsOf).toLocaleDateString(undefined, { month:"short", day:"numeric" }))}: the latest refresh failed.` : "";
+  note.classList.toggle("stale-note", Boolean(staleAsOf));
+  note.innerHTML = `Bottom line: each team's projected top scorer (points), assuming the usual rotation.${stale}`;
+}
+async function loadSlateScorers(request) {
+  const cards = [...document.querySelectorAll("#pulse-content .slate-card")];
+  let next = 0, staleAsOf = null;
+  const worker = async () => {
+    while (next < cards.length) {
+      const card = cards[next++];
+      try {
+        const params = new URLSearchParams({ home: card.dataset.home, away: card.dataset.away, top: "5" });
+        const data = await api(`/predict/matchup-players?${params}`);
+        if (request !== pulseRequest) return;
+        const [away, home] = [data.away.players[0], data.home.players[0]];
+        if (!away && !home) continue;
+        const part = player => player ? `${escapeHTML(surname(player.player))} ${fmt(player.projected_points)}` : "—";
+        const spoken = [[data.away.team, away], [data.home.team, home]].filter(([, player]) => player)
+          .map(([team, player]) => `${escapeHTML(player.player)} ${fmt(player.projected_points)} points for ${escapeHTML(team)}`).join(", ");
+        card.insertAdjacentHTML("beforeend", `<span class="slate-scorers" aria-label="Projected top scorers: ${spoken}">${part(away)} · ${part(home)}</span>`);
+        if (data.stale && !staleAsOf) staleAsOf = data.data_as_of;
+        updateScorerNote(staleAsOf); // shown with the first line, stale warning as soon as it applies
+      } catch { /* the card keeps its win chances */ }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(4, cards.length) }, worker));
+}
 async function loadPulse() {
   if (pulseLoaded) return;
   const request = ++pulseRequest;
@@ -60,6 +107,7 @@ async function loadPulse() {
     const cutoffLabel=cutoff?new Date(cutoff).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"date unavailable";
     $("pulse-context").innerHTML=`<span><b>${escapeHTML(pulseData.minimum_games)}</b> games minimum</span><span>Team form through <b>${escapeHTML(cutoffLabel)}</b></span>`;
     $("pulse-content").innerHTML = `${degradedNotice(pulseData.degraded)}${slate}<div class="leader-grid">${cards}</div><section class="form-board"><div class="form-board-head"><h2>Team form index</h2><span>NET · WIN% · ELO</span></div><div class="team-form-list">${formRows}</div></section>${landscape}`;
+    if (games.length) loadSlateScorers(request);
   } catch (error) { if (request !== pulseRequest) return; $("pulse-content").innerHTML = `<div class="panel empty-state"><div><h2>League pulse unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="pulse">Retry league data</button></div></div>`; }
 }
 $("pulse-season").addEventListener("change",()=>{pulseLoaded=false;$("pulse-content").innerHTML='<div class="panel empty-state"><div class="loading">LOADING HISTORICAL PULSE…</div></div>';loadPulse();});
