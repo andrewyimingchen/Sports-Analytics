@@ -61,3 +61,14 @@ def test_merge_rewrites_a_game_until_tip_then_freezes_it():
     log = merge_projection_log(log, _fresh(GAME_A, 99, after), after)
     assert log[log["GAME_ID"] == "a"]["PROJ_PTS"].tolist() == [24, 12]
     assert list(log.columns) == PROJECTION_COLUMNS
+
+
+def test_merge_replaces_a_rescheduled_games_old_rows():
+    first = pd.Timestamp("2026-12-20T14:00Z")
+    log = merge_projection_log(None, _fresh(GAME_A, 20, first), first)
+    # postponed two days, same GAME_ID: its Dec 20 rows (tip now "past") go
+    moved = {**GAME_A, "GAME_DATE": "2026-12-22", "TIP_UTC": pd.Timestamp("2026-12-22T20:00Z")}
+    later = pd.Timestamp("2026-12-21T14:00Z")
+    log = merge_projection_log(log, _fresh(moved, 22, later), later)
+    assert log["GAME_DATE"].tolist() == ["2026-12-22", "2026-12-22"]
+    assert log["PROJ_PTS"].tolist() == [22, 11]

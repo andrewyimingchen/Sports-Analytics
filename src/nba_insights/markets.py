@@ -147,6 +147,7 @@ def log_projections(client: NBAClient, now: pd.Timestamp | None = None) -> int:
     )
     from nba_insights.ml.train import POINTS_PATH
 
+    clock_given = now is not None
     now = now or pd.Timestamp.now("UTC")
     season = calendar_season()
     games = schedule_games(client.schedule(season))
@@ -173,9 +174,12 @@ def log_projections(client: NBAClient, now: pd.Timestamp | None = None) -> int:
             rows.extend(projection_rows(game, team, opponent, is_home, players))
     if not rows:
         return 0
-    fresh = pd.DataFrame(rows).assign(LOGGED_AT=now)
+    # re-read the clock: a game that tipped while this run worked must keep
+    # its earlier, genuinely pre-game rows
+    done = now if clock_given else pd.Timestamp.now("UTC")
+    fresh = pd.DataFrame(rows).assign(LOGGED_AT=done)
     key = projection_key(season)
-    client.cache.put(key, merge_projection_log(client.cache.get(key), fresh, now))
+    client.cache.put(key, merge_projection_log(client.cache.get(key), fresh, done))
     logger.info("logged %d player projections for %d games", len(rows), fresh["GAME_ID"].nunique())
     return len(rows)
 

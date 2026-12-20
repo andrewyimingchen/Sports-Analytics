@@ -141,13 +141,15 @@ def merge_projection_log(
 
     A game's rows are rewritten on every run until tip-off and frozen after,
     so the log keeps the last pre-game projection. Fresh rows for a game that
-    has already tipped are ignored.
+    has already tipped (by *fresh*'s TIP_UTC, from the current schedule) are
+    ignored; otherwise every logged row of that game is replaced, including
+    rows stored under an earlier tip-off if the game was rescheduled.
     """
     fresh = fresh[fresh["TIP_UTC"] > now].reindex(columns=PROJECTION_COLUMNS)
     if log is None or log.empty:
         return fresh.reset_index(drop=True)
     log = log.reindex(columns=PROJECTION_COLUMNS)
-    replaced = log["GAME_ID"].isin(fresh["GAME_ID"]) & (log["TIP_UTC"] > now)
+    replaced = log["GAME_ID"].isin(fresh["GAME_ID"])
     kept = log[~replaced]
     if fresh.empty:
         return kept.reset_index(drop=True)
