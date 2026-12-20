@@ -1,5 +1,5 @@
 // League pulse: leaders, team form, landscape, next games.
-import { $, api, escapeHTML, fmt } from "../core.js";
+import { $, api, escapeHTML, fmt, surname } from "../core.js";
 import { degradedNotice } from "../render.js";
 import { loadMeta } from "../meta.js";
 import { registerPage, registerRetry } from "../router.js";
@@ -12,13 +12,6 @@ let pulseData = null;
 let pulseRequest = 0; // only the newest season request may render
 const leaderLabels = {points:"Points",assists:"Assists",rebounds:"Rebounds",threes:"Threes",net_rating:"Net rating",clutch_net:"Clutch net"};
 const leaderStats = {points:"PTS",assists:"AST",rebounds:"REB",threes:"FG3M",net_rating:"NET_RATING",clutch_net:"CLUTCH_NET_RATING"};
-// "Jaren Jackson Jr." -> "Jackson": the surname fits a slate card
-const NAME_SUFFIXES = new Set(["JR.", "JR", "SR.", "SR", "II", "III", "IV"]);
-function surname(name) {
-  const parts = String(name).trim().split(/\s+/);
-  while (parts.length > 1 && NAME_SUFFIXES.has(parts.at(-1).toUpperCase())) parts.pop();
-  return parts.length > 1 ? parts.slice(1).join(" ") : parts[0];
-}
 // Projected top scorer per team on each card, filled in after the slate
 // renders (four requests at a time). Optional: a failed projection leaves
 // the card as it was. The endpoint picks the rotation by minutes, then sorts

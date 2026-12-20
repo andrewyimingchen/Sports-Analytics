@@ -383,11 +383,15 @@ def test_primary_navigation_updates_page_url_and_current_item(browser, base_url,
     context = browser.new_context(viewport=viewport)
     page = context.new_page()
     page.goto(base_url)
-    for target in ("players", "games", "matchup", "more", "pulse"):
+    assert "active" in page.locator("#page-tonight").get_attribute("class").split()
+    targets = ["pulse", "players", "games", "more", "tonight"]
+    if nav == ".desktop-nav":
+        targets.insert(3, "matchup")  # on the phone Matchup lab lives in More
+    for target in targets:
         page.click(f'{nav} [data-page="{target}"]')
         assert page.locator(f"#page-{target}").get_attribute("class").split().count("active") == 1
         assert page.locator(f'{nav} [data-page="{target}"]').get_attribute("aria-current") == "page"
-        assert page.evaluate("location.hash") == ("" if target == "pulse" else f"#{target}")
+        assert page.evaluate("location.hash") == ("" if target == "tonight" else f"#{target}")
         assert page.locator(".page.active").count() == 1
     # secondary pages open from the More hub and keep More current
     page.click(f'{nav} [data-page="more"]')
@@ -837,10 +841,10 @@ def test_page_title_focus_ring_shows_for_keyboard_only(page, base_url):
     ring = "getComputedStyle(document.activeElement).outlineStyle"
     assert page.evaluate(ring) == "none"  # moved focus after a click: no lime box
     # a keyboard user: focus a nav link and press Enter
-    page.locator(f'{nav} [data-page="matchup"]').focus()
+    page.locator(f'{nav} [data-page="players"]').focus()
     page.keyboard.press("Enter")
     page.wait_for_function(
-        "document.activeElement?.closest('#page-matchup') && "
+        "document.activeElement?.closest('#page-players') && "
         "document.activeElement.classList.contains('section-title')"
     )
     assert page.evaluate(ring) != "none"  # keyboard users still see where they are
@@ -852,6 +856,106 @@ def test_matchup_season_opens_on_the_meta_default(page, base_url):
     meta = page.evaluate("fetch('/meta').then(r => r.json())")
     assert page.input_value("#prediction-season") == meta["default_prediction_season"]
     assert page.input_value("#outlook-season") == meta["prediction_seasons"][-1]
+
+
+def _tonight(games, **extra):
+    return {
+        "season": "2026-27",
+        "game_day": "2026-12-20",
+        "games": games,
+        "data_as_of": "2026-12-20T11:00:00+00:00",
+        "stale": False,
+        "degraded": [],
+        **extra,
+    }
+
+
+TONIGHT_GAMES = [
+    {
+        "away": "T1",
+        "home": "T2",
+        "tipoff": "2026-12-20T20:00:00+00:00",
+        "home_win_prob": 0.4,
+        "home_rest_days": 1.0,
+        "away_rest_days": 2.0,
+        "home_b2b": True,
+        "away_b2b": False,
+    },
+    {
+        "away": "T3",
+        "home": "T4",
+        "tipoff": "2026-12-21T00:30:00+00:00",
+        "home_win_prob": 0.7,
+        "home_rest_days": 2.0,
+        "away_rest_days": 2.0,
+        "home_b2b": False,
+        "away_b2b": False,
+    },
+]
+
+
+def test_tonight_is_the_default_screen(page, base_url):
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    now = page.evaluate("new Date().toISOString()")
+    page.context.route(
+        "**/league/track-record?*", lambda route: route.fulfill(json=_track_record(now))
+    )
+    page.goto(base_url)
+    cards = page.locator(".tonight-card")
+    cards.first.wait_for()
+    assert cards.count() == 2
+    assert "2 games" in page.inner_text("#tonight-summary")
+    first = cards.first
+    # the away side is favoured at 60%; the home side is on a back-to-back
+    assert first.locator(".tonight-team.fav b").inner_text() == "T1"
+    assert "T2 on a back-to-back" in first.inner_text()
+    # projected scorers fill in from /predict/matchup-players (fixture: Alice Hooper, T1)
+    page.wait_for_function(
+        "document.querySelector('.tonight-card .tonight-scorers li')?.innerText.includes('Hooper')"
+    )
+    assert "26.4" in first.locator(".tonight-scorers").inner_text()
+    last = page.locator("#tonight-last")
+    last.wait_for()
+    assert "picked 1 of 2 winners" in " ".join(last.inner_text().split())
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+    first.locator(".tonight-open").click()
+    page.wait_for_function("document.querySelector('#page-matchup').classList.contains('active')")
+    assert page.input_value("#away") == "T1" and page.input_value("#home") == "T2"
+
+
+def test_tonight_says_when_team_data_is_stale_or_missing(page, base_url):
+    page.context.route(
+        "**/league/tonight",
+        lambda route: route.fulfill(
+            json=_tonight(
+                TONIGHT_GAMES[:1],
+                stale=True,
+                data_as_of="2026-12-12T11:00:00+00:00",
+                degraded=[{"section": "next_slate", "reason": "upstream unavailable"}],
+            )
+        ),
+    )
+    page.context.route(
+        "**/predict/matchup-players?*", lambda route: route.fulfill(status=503, json={})
+    )
+    page.goto(base_url)
+    page.locator(".tonight-card").first.wait_for()
+    assert "latest refresh failed" in page.inner_text(".tonight-note.stale-note")
+    page.wait_for_function(
+        "document.querySelector('.tonight-scorers').innerText.includes('unavailable')"
+    )
+
+
+def test_tonight_without_games_points_to_league_pulse(page, base_url):
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight([], game_day=None))
+    )
+    page.goto(base_url)
+    page.get_by_role("button", name="Open League pulse").click()
+    page.wait_for_function("document.querySelector('#page-pulse').classList.contains('active')")
 
 
 def _flow_pulse(page, base_url):

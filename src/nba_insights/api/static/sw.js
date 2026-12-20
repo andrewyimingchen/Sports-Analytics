@@ -1,6 +1,6 @@
 // App shell is network-first so a deployed UI cannot stay pinned behind an
 // older service worker. The cache is only an offline fallback.
-const SHELL_CACHE = "nba-insights-shell-v39";
+const SHELL_CACHE = "nba-insights-shell-v40";
 const PUBLIC_DATA_CACHE = "nba-insights-public-data-v1";
 const SHELL = [
   "/app/",
@@ -24,6 +24,7 @@ const SHELL = [
   "/app/pages/profile.js",
   "/app/pages/pulse.js",
   "/app/pages/teams.js",
+  "/app/pages/tonight.js",
   "/app/pages/tracking.js",
   "/app/app.js",
   "/app/vendor/d3.min.js",

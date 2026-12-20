@@ -211,6 +211,22 @@ class PointsRecord(Schema):
     note: str
 
 
+class TonightGame(SlateGame):
+    home_rest_days: float | None
+    away_rest_days: float | None
+    home_b2b: bool
+    away_b2b: bool
+
+
+class Tonight(Schema):
+    season: str
+    game_day: str | None = Field(description="US Eastern date of the slate's first game.")
+    games: list[TonightGame]
+    data_as_of: str | None = Field(description="Oldest fetch among the team log and schedule.")
+    stale: bool
+    degraded: Degraded
+
+
 class LeaguePulse(Schema):
     season: str
     minimum_games: int

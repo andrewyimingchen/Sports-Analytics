@@ -20,7 +20,8 @@
   <div class="brand"><div class="brand-mark" aria-hidden="true">P</div><div class="brand-name">Possession <span>Lab</span></div></div>
   <nav class="desktop-nav" aria-label="Primary">
     <!-- Overview navigation intentionally hidden while the promotional page is disabled. -->
-    <button class="nav-link active" data-page="pulse">League pulse</button>
+    <button class="nav-link active" data-page="tonight">Tonight</button>
+    <button class="nav-link" data-page="pulse">League pulse</button>
     <button class="nav-link" data-page="players">Players</button>
     <button class="nav-link" data-page="games">Games</button>
     <button class="nav-link" data-page="matchup">Matchup lab</button>
@@ -79,7 +80,13 @@
   </section>
   -->
 
-  <section id="page-pulse" class="page active">
+  <section id="page-tonight" class="page active">
+    <div class="wrap data-shell">
+      <div class="app-head tonight-head"><div><div class="eyebrow">Next slate</div><h1 class="section-title" id="tonight-title">Tonight.</h1><p class="tonight-summary" id="tonight-summary"></p></div></div>
+      <div id="tonight-content" aria-live="polite"><div class="panel empty-state"><div class="loading">LOADING TONIGHT…</div></div></div>
+    </div>
+  </section>
+  <section id="page-pulse" class="page">
     <div class="wrap data-shell">
       <div class="pulse-head">
         <svg class="pulse-court" aria-hidden="true" viewBox="0 0 520 220" fill="none" stroke="currentColor">
@@ -223,6 +230,7 @@
     <div class="wrap data-shell">
       <div class="app-head"><div><div class="eyebrow">More ways to explore</div><h1 class="section-title">All tools.</h1></div><div class="app-meta">Deeper analysis<br>Reference + experiments</div></div>
       <div class="more-grid">
+        <button class="more-card more-matchup" data-page="matchup"><span>Predictions</span><b>Matchup lab</b><small>Any two teams: win probability, simulation, player points, and starting fives.</small></button>
         <button class="more-card" data-page="outlook"><span>Forecasts</span><b>Season outlook</b><small>Projected standings, playoff odds, trophies, and roster what-if scenarios.</small></button>
         <button class="more-card" data-page="teams"><span>Teams</span><b>Team room</b><small>Form, roster production, four factors, lineups, and standings.</small></button>
         <button class="more-card" data-page="explore"><span>Players</span><b>Explore stats</b><small>Filter, sort, and export the complete league player table.</small></button>
@@ -280,10 +288,10 @@
 
 <nav class="mobile-nav" aria-label="Mobile navigation">
   <!-- Overview navigation intentionally hidden while the promotional page is disabled. -->
-  <button class="active" data-page="pulse"><span>⌁</span>Pulse</button>
+  <button class="active" data-page="tonight"><span>●</span>Tonight</button>
+  <button data-page="pulse"><span>⌁</span>Pulse</button>
   <button data-page="players"><span>⌕</span>Players</button>
   <button data-page="games"><span>□</span>Games</button>
-  <button data-page="matchup"><span>↗</span>Matchup</button>
   <button data-page="more"><span>•••</span>More</button>
 </nav>
 

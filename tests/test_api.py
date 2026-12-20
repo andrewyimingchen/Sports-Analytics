@@ -909,6 +909,29 @@ def test_meta_defaults_predictions_to_the_current_season_until_it_is_over(api, m
     assert api.get("/meta").json()["default_prediction_season"] == upcoming
 
 
+def test_tonight_serves_the_slate_with_rest_flags(api_with_models, monkeypatch):
+    from nba_insights.api.routers import league
+
+    slate = pd.DataFrame(
+        {"home": ["T1"], "away": ["T2"], "tipoff": [pd.Timestamp("2026-12-21T00:30Z")]}
+    )
+    monkeypatch.setattr(league, "upcoming_games", lambda schedule: slate)
+    # slate_predictions calls get_outcome_model directly, as pulse does: hand it the fixture's
+    monkeypatch.setattr(league, "get_outcome_model", app.dependency_overrides[get_outcome_model])
+    body = api_with_models.get("/league/tonight").json()
+    assert body["game_day"] == "2026-12-20", body  # 7:30 pm ET on Dec 20
+    game = body["games"][0]
+    assert (game["home"], game["away"]) == ("T1", "T2")
+    assert 0 < game["home_win_prob"] < 1
+    assert isinstance(game["home_b2b"], bool) and game["home_rest_days"] is not None
+    assert body["degraded"] == []
+
+
+def test_tonight_with_no_upcoming_games(api_with_models):
+    body = api_with_models.get("/league/tonight").json()
+    assert body["games"] == [] and body["game_day"] is None
+
+
 def test_season_prediction_tables(api, monkeypatch):
     table = pd.DataFrame(
         {
@@ -1281,7 +1304,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v39" in service_worker.text
+    assert "nba-insights-shell-v40" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text

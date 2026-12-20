@@ -5,8 +5,8 @@ const loaders = new Map();
 const retries = new Map();
 const deepLinks = new Map();
 
-export const PAGES = ["pulse", "players", "explore", "compare", "teams", "games", "tracking", "matchup", "outlook", "ask", "methodology", "more"];
-const PRIMARY = ["pulse", "players", "games", "matchup"];
+export const PAGES = ["tonight", "pulse", "players", "explore", "compare", "teams", "games", "tracking", "matchup", "outlook", "ask", "methodology", "more"];
+const PRIMARY = ["tonight", "pulse", "players", "games", "matchup"];
 
 /** Run *loader* whenever *page* is shown. */
 export function registerPage(page, loader) {
@@ -22,7 +22,7 @@ export function registerDeepLink(page, handler) {
 export function parseHash(hash) {
   const [page, ...rest] = hash.replace(/^#/, "").split("/");
   const param = rest.length ? decodeURIComponent(rest.join("/")) : null;
-  return PAGES.includes(page) ? { page, param } : { page: "pulse", param: null };
+  return PAGES.includes(page) ? { page, param } : { page: "tonight", param: null };
 }
 
 /** Run *handler* when a `[data-retry="name"]` button is pressed. */
@@ -38,7 +38,7 @@ export function showPage(page, updateHash = true) {
     el.classList.toggle("active", active);
     if (active) el.setAttribute("aria-current", "page"); else el.removeAttribute("aria-current");
   });
-  if (updateHash) history.replaceState(null, "", page === "pulse" ? location.pathname : `#${page}`);
+  if (updateHash) history.replaceState(null, "", page === "tonight" ? location.pathname : `#${page}`);
   loaders.get(page)?.();
   window.scrollTo({ top: 0, behavior: "smooth" });
   if(updateHash){
