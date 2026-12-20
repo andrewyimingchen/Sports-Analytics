@@ -462,6 +462,39 @@ def test_pulse_long_slate_scrolls_and_opens_matchup(page, base_url):
     assert page.input_value("#home") == "T2"
 
 
+def test_pulse_ignores_a_superseded_season_response(page, base_url):
+    _open(page, base_url, "pulse")
+    page.wait_for_selector("#pulse-content .leader-card")
+    seasons = page.eval_on_selector_all("#pulse-season option", "els => els.map(e => e.value)")
+    assert len(seasons) >= 2
+    first, other = seasons[0], seasons[1]
+    held = []
+
+    def hold_other_season(route):
+        if f"season={other}" in route.request.url:
+            held.append(route)  # answered later, after the newer pick rendered
+        else:
+            route.continue_()
+
+    # context.route: by now the service worker controls the page, and its
+    # fetches bypass page.route
+    page.context.route("**/league/pulse?*", hold_other_season)
+    page.select_option("#pulse-season", other)
+    page.select_option("#pulse-season", first)
+    page.wait_for_selector("#pulse-content .leader-card")
+    assert len(held) == 1
+
+    response = held[0].fetch()
+    payload = response.json()
+    for rows in payload["leaders"].values():
+        for row in rows:
+            row["PLAYER_NAME"] = "Stale Season"
+    held[0].fulfill(response=response, json=payload)
+    page.wait_for_timeout(300)
+    assert page.input_value("#pulse-season") == first
+    assert "Stale Season" not in page.inner_text("#pulse-content")
+
+
 def _flow_pulse(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector("#pulse-content .leader-card")

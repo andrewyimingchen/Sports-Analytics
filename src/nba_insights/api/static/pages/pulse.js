@@ -9,13 +9,17 @@ import { openMatchup } from "./matchup.js";
 
 let pulseLoaded = false;
 let pulseData = null;
+let pulseRequest = 0; // only the newest season request may render
 const leaderLabels = {points:"Points",assists:"Assists",rebounds:"Rebounds",threes:"Threes",net_rating:"Net rating",clutch_net:"Clutch net"};
 const leaderStats = {points:"PTS",assists:"AST",rebounds:"REB",threes:"FG3M",net_rating:"NET_RATING",clutch_net:"CLUTCH_NET_RATING"};
 async function loadPulse() {
   if (pulseLoaded) return;
+  const request = ++pulseRequest;
   try {
     await loadMeta();
-    pulseData = await api(`/league/pulse?season=${encodeURIComponent($("pulse-season").value)}`);
+    const data = await api(`/league/pulse?season=${encodeURIComponent($("pulse-season").value)}`);
+    if (request !== pulseRequest) return; // a later season pick superseded this response
+    pulseData = data;
     pulseLoaded = true;
     const cards = Object.entries(pulseData.leaders).map(([key,rows]) => {
       const stat = leaderStats[key];
@@ -56,7 +60,7 @@ async function loadPulse() {
     const cutoffLabel=cutoff?new Date(cutoff).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"date unavailable";
     $("pulse-context").innerHTML=`<span><b>${escapeHTML(pulseData.minimum_games)}</b> games minimum</span><span>Team form through <b>${escapeHTML(cutoffLabel)}</b></span>`;
     $("pulse-content").innerHTML = `${degradedNotice(pulseData.degraded)}${slate}<div class="leader-grid">${cards}</div><section class="form-board"><div class="form-board-head"><h2>Team form index</h2><span>NET · WIN% · ELO</span></div><div class="team-form-list">${formRows}</div></section>${landscape}`;
-  } catch (error) { $("pulse-content").innerHTML = `<div class="panel empty-state"><div><h2>League pulse unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="pulse">Retry league data</button></div></div>`; }
+  } catch (error) { if (request !== pulseRequest) return; $("pulse-content").innerHTML = `<div class="panel empty-state"><div><h2>League pulse unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="pulse">Retry league data</button></div></div>`; }
 }
 $("pulse-season").addEventListener("change",()=>{pulseLoaded=false;$("pulse-content").innerHTML='<div class="panel empty-state"><div class="loading">LOADING HISTORICAL PULSE…</div></div>';loadPulse();});
 
