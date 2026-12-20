@@ -238,6 +238,9 @@ def test_rotation_players_ranks_recent_minutes_on_the_current_team():
     assert minutes[2] == pytest.approx(20 * 4 / 5)  # 20 on Dec 2-5, 0 on Dec 6
     assert list(rotation_players(log, "T1", top=2).index) == [1, 3]
     assert rotation_players(log, "T9").empty
+    # a player with zero minutes in the window has no rates to project from
+    debut = pd.concat([log, _log([(5, "T1", "2026-12-06", 0)])], ignore_index=True)
+    assert 5 not in rotation_players(debut, "T1", top=10).index
 
 
 # -- models -------------------------------------------------------------------

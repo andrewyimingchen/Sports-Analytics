@@ -536,8 +536,9 @@ def rotation_players(
 
     Only players whose most recent game was for *team* count (a traded
     player shows up on his new team). Minutes average over the team's games,
-    so a game a player sat out counts as zero. Returns minutes per game
-    indexed by PLAYER_ID, highest first; empty when the team has no games.
+    so a game a player sat out counts as zero; players with no minutes in
+    the window are left out. Returns minutes per game indexed by PLAYER_ID,
+    highest first; empty when the team has no games.
     """
     df = player_games.copy()
     df["GAME_DATE"] = pd.to_datetime(df["GAME_DATE"])
@@ -550,6 +551,7 @@ def rotation_players(
         return pd.Series(dtype=float, name="MIN")
     recent = team_rows[team_rows["PLAYER_ID"].isin(current) & team_rows["GAME_DATE"].isin(dates)]
     minutes = recent.groupby("PLAYER_ID")["MIN"].sum() / len(dates)
+    minutes = minutes[minutes > 0]  # no minutes, no per-minute rates to project from
     return minutes.sort_values(ascending=False, kind="stable").head(top).rename("MIN")
 
 

@@ -808,10 +808,12 @@ def test_matchup_players_projects_each_sides_rotation(api_with_models, monkeypat
 def test_matchup_players_reports_a_stale_player_log(api_with_models, monkeypatch):
     seen = []
 
-    class StaleCache:
+    class StaleCache:  # the team log is stale and older; the player log is fresh
         def entry_info(self, key, ttl=None):
             seen.append(key)
-            return {"fetched_at": "2026-12-10T08:00:00+00:00", "age_seconds": 8e5, "stale": True}
+            if "/T/" in key:
+                return {"fetched_at": "2026-12-10T08:00:00+00:00", "stale": True}
+            return {"fetched_at": "2026-12-19T08:00:00+00:00", "stale": False}
 
     monkeypatch.setattr(FakeNBAClient, "cache", StaleCache(), raising=False)
     monkeypatch.setattr(FakeNBAClient, "_season_ttl", lambda self, season: None, raising=False)
@@ -819,7 +821,7 @@ def test_matchup_players_reports_a_stale_player_log(api_with_models, monkeypatch
         "/predict/matchup-players", params={"home": "T1", "away": "T4"}
     ).json()
     assert body["stale"] is True and body["data_as_of"].startswith("2026-12-10")
-    assert seen == [f"game_finder/P/{current_season()}"]
+    assert seen == [f"game_finder/P/{current_season()}", f"game_finder/T/{current_season()}"]
 
 
 def test_season_prediction_tables(api, monkeypatch):

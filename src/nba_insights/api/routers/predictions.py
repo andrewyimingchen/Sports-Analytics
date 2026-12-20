@@ -623,7 +623,12 @@ def predict_matchup_players(
     validate_matchup(snapshot, home, away)
     season = current_season()
     season_games = client.player_games(season)
-    freshness = cache_freshness(client, f"game_finder/P/{season}", season)
+    # projections read the player log and (via the snapshot) the team log
+    sources = [
+        info
+        for key in (f"game_finder/P/{season}", f"game_finder/T/{season}")
+        if (info := cache_freshness(client, key, season)) is not None
+    ]
     sides = {}
     for side, team, opponent, missing in (
         ("home", home, away, home_missing_min),
@@ -657,8 +662,8 @@ def predict_matchup_players(
         **sides,
         "note": "Assumes each team's usual rotation (most minutes over its last five games); "
         "check injury news before tip-off.",
-        "data_as_of": freshness["fetched_at"] if freshness else None,
-        "stale": bool(freshness and freshness["stale"]),
+        "data_as_of": min((info["fetched_at"] for info in sources), default=None),
+        "stale": any(info["stale"] for info in sources),
     }
 
 

@@ -80,7 +80,7 @@ async function renderScorers(run, params) {
   try {
     const data = await api(`/predict/matchup-players?${params}`);
     if (run !== matchupRun) return;
-    panel.innerHTML = `<div class="subhead"><h2>Projected scorers</h2><span>NEXT-GAME POINTS · 80% INTERVAL</span></div><div class="scorer-grid">${scorerTeamHTML(data.away)}${scorerTeamHTML(data.home)}</div>${data.stale ? `<p class="analytics-note stale-note" role="status">Player data is from ${escapeHTML(new Date(data.data_as_of).toLocaleDateString(undefined,{month:"short",day:"numeric"}))}: the latest refresh failed, so rotations and recent form may be out of date.</p>` : ""}<p class="analytics-note">${escapeHTML(data.note)}</p>`;
+    panel.innerHTML = `<div class="subhead"><h2>Projected scorers</h2><span>NEXT-GAME POINTS · 80% INTERVAL</span></div><div class="scorer-grid">${scorerTeamHTML(data.away)}${scorerTeamHTML(data.home)}</div>${data.stale ? `<p class="analytics-note stale-note" role="status">Player data is from ${escapeHTML(new Date(data.data_as_of).toLocaleDateString(undefined,{month:"short",day:"numeric"}))}: the latest refresh failed, so rotations, recent form and opponent ratings may be out of date.</p>` : ""}<p class="analytics-note">${escapeHTML(data.note)}</p>`;
   } catch (error) {
     if (run !== matchupRun) return;
     panel.innerHTML = `<p class="analytics-note">Player projections unavailable: ${escapeHTML(error.message)}</p>`;
