@@ -909,6 +909,29 @@ def test_meta_defaults_predictions_to_the_current_season_until_it_is_over(api, m
     assert api.get("/meta").json()["default_prediction_season"] == upcoming
 
 
+def test_tonight_serves_the_slate_with_rest_flags(api_with_models, monkeypatch):
+    from nba_insights.api.routers import league
+
+    slate = pd.DataFrame(
+        {"home": ["T1"], "away": ["T2"], "tipoff": [pd.Timestamp("2026-12-21T00:30Z")]}
+    )
+    monkeypatch.setattr(league, "upcoming_games", lambda schedule: slate)
+    # slate_predictions calls get_outcome_model directly, as pulse does: hand it the fixture's
+    monkeypatch.setattr(league, "get_outcome_model", app.dependency_overrides[get_outcome_model])
+    body = api_with_models.get("/league/tonight").json()
+    assert body["game_day"] == "2026-12-20", body  # 7:30 pm ET on Dec 20
+    game = body["games"][0]
+    assert (game["home"], game["away"]) == ("T1", "T2")
+    assert 0 < game["home_win_prob"] < 1
+    assert isinstance(game["home_b2b"], bool) and game["home_rest_days"] is not None
+    assert body["degraded"] == []
+
+
+def test_tonight_with_no_upcoming_games(api_with_models):
+    body = api_with_models.get("/league/tonight").json()
+    assert body["games"] == [] and body["game_day"] is None
+
+
 def test_season_prediction_tables(api, monkeypatch):
     table = pd.DataFrame(
         {
@@ -1160,8 +1183,8 @@ def test_mobile_app_shell_served(api):
     source = "\n".join([r.text, *(response.text for response in asset_responses.values())])
     assert "POSSESSION LAB" in source
     assert 'data-page="overview"' not in r.text
-    assert '<button class="nav-link active" data-page="pulse">' in r.text
-    assert '<section id="page-pulse" class="page active">' in r.text
+    assert '<button class="nav-link active" data-page="tonight">' in r.text
+    assert '<section id="page-tonight" class="page active">' in r.text
     linked = [line for line in r.text.splitlines() if 'rel="stylesheet"' in line]
     # cascade order matters: breakpoints override page rules, viz comes last
     assert [line.split('href="')[1].split('"')[0] for line in linked] == [
@@ -1178,12 +1201,13 @@ def test_mobile_app_shell_served(api):
     )
     assert 'from "./core.js"' in source
     assert 'from "../visualizations.js"' in source
-    # unknown hashes falling back to League pulse is a browser behaviour test:
-    # test_pwa_browser.py::test_unknown_hash_falls_back_to_league_pulse
+    # unknown hashes falling back to Tonight is a browser behaviour test:
+    # test_pwa_browser.py::test_unknown_hash_falls_back_to_tonight
     desktop_nav = r.text.split('<nav class="desktop-nav"', 1)[1].split("</nav>", 1)[0]
     mobile_nav = r.text.split('<nav class="mobile-nav"', 1)[1].split("</nav>", 1)[0]
-    assert desktop_nav.count("data-page=") == 5
-    assert mobile_nav.count("data-page=") == 5
+    assert desktop_nav.count("data-page=") == 6
+    assert mobile_nav.count("data-page=") == 5  # Matchup lab lives in More on the phone
+    assert 'data-page="matchup"' not in mobile_nav
     assert 'data-page="more"' in desktop_nav
     assert 'id="page-more"' in source
     assert 'id="page-outlook"' in source
@@ -1281,7 +1305,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v39" in service_worker.text
+    assert "nba-insights-shell-v40" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text

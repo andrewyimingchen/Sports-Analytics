@@ -39,3 +39,11 @@ export const money = (value) => (
 export const deepValue = (result) => (
   result.status === "fulfilled" ? result.value : null
 );
+
+// "Jaren Jackson Jr." -> "Jackson": the surname fits a slate card
+const NAME_SUFFIXES = new Set(["JR.", "JR", "SR.", "SR", "II", "III", "IV"]);
+export function surname(name) {
+  const parts = String(name).trim().split(/\s+/);
+  while (parts.length > 1 && NAME_SUFFIXES.has(parts.at(-1).toUpperCase())) parts.pop();
+  return parts.length > 1 ? parts.slice(1).join(" ") : parts[0];
+}

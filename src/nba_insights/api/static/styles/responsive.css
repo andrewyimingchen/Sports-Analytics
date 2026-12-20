@@ -81,6 +81,8 @@
   .pulse-court { height: 75%; width: 42%; }
 }
 @media (max-width: 640px) {
+  .tonight-grid { grid-template-columns: 1fr; }
+  .tonight-head .section-title { font-size: 52px; }
   .track-record h2 small { display: block; margin: 4px 0 0; }
   .track-stats { grid-template-columns: 1fr; }
   .track-stats div { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; }

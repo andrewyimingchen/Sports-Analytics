@@ -12,6 +12,7 @@ import "./pages/outlook.js";
 import "./pages/profile.js";
 import "./pages/pulse.js";
 import "./pages/teams.js";
+import "./pages/tonight.js";
 import "./pages/tracking.js";
 
 startRouter();

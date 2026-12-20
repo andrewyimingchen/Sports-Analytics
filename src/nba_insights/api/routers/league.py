@@ -32,6 +32,7 @@ from nba_insights.api.shared import (
 from nba_insights.config import calendar_season, current_season, seasons_since
 from nba_insights.errors import EXPECTED_ERRORS, FAILURES, reason_for
 from nba_insights.ml.features import (
+    GAME_DAY_TZ,
     matchup_features,
     team_form_snapshot,
     team_rest_features,
@@ -43,6 +44,90 @@ from nba_insights.serve import league_with_ratings
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["league"])
+
+
+def slate_predictions(client: Client, snapshot: pd.DataFrame) -> list[dict]:
+    """Win probability plus rest flags for every game on the next slate.
+
+    *snapshot* is the day's team form snapshot indexed by tricode. Shared by
+    League pulse (its slate strip) and Tonight.
+    """
+    slate = upcoming_games(client.schedule())
+    # loaded even for an empty slate: a missing model is reported as degraded,
+    # so "no games" is never confused with "can't predict games"
+    model = get_outcome_model()
+    if slate.empty:
+        return []
+    rest = team_rest_features(client.team_games(), tipoff=slate["tipoff"].iloc[0])
+    games = []
+    for game in slate.itertuples():
+        fatigue = {}
+        flags: dict[str, float | bool | None] = {
+            "home_rest_days": None,
+            "away_rest_days": None,
+            "home_b2b": False,
+            "away_b2b": False,
+        }
+        if game.home in rest.index and game.away in rest.index:
+            home_rest, away_rest = rest.loc[game.home], rest.loc[game.away]
+            fatigue = {
+                "rest_diff": float(home_rest["rest_days"] - away_rest["rest_days"]),
+                "b2b_diff": float(home_rest["b2b"] - away_rest["b2b"]),
+                "three_in_four_diff": float(
+                    home_rest["three_in_four"] - away_rest["three_in_four"]
+                ),
+            }
+            flags = {
+                "home_rest_days": float(home_rest["rest_days"]),
+                "away_rest_days": float(away_rest["rest_days"]),
+                "home_b2b": bool(home_rest["b2b"]),
+                "away_b2b": bool(away_rest["b2b"]),
+            }
+        probability = float(
+            model.predict_proba(matchup_features(snapshot, game.home, game.away, **fatigue)).iloc[0]
+        )
+        games.append(
+            {
+                "home": game.home,
+                "away": game.away,
+                "tipoff": pd.Timestamp(game.tipoff).isoformat(),
+                "home_win_prob": probability,
+                **flags,
+            }
+        )
+    return games
+
+
+@router.get("/league/tonight", response_model=schemas.Tonight)
+def tonight(client: Client) -> dict:
+    """The next slate: tip-offs, win chances and rest, for the Tonight screen.
+
+    Projected scorers come from /predict/matchup-players per game and the
+    model's record from /league/track-record, so this stays one fast call.
+    """
+    season = current_season()
+    degraded = Degradations("tonight", season=season)
+    games: list[dict] = []
+    with degraded.section("next_slate"):
+        games = slate_predictions(client, snapshot_for_day(today(), client))
+    sources = [
+        info
+        for key in (f"game_finder/T/{season}", f"schedule/{season}")
+        if (info := cache_freshness(client, key, season)) is not None
+    ]
+    game_day = (
+        pd.Timestamp(games[0]["tipoff"]).tz_convert(GAME_DAY_TZ).strftime("%Y-%m-%d")
+        if games
+        else None
+    )
+    return {
+        "season": season,
+        "game_day": game_day,
+        "games": games,
+        "data_as_of": min((info["fetched_at"] for info in sources), default=None),
+        "stale": any(info["stale"] for info in sources),
+        "degraded": degraded.items,
+    }
 
 
 @router.get("/league/pulse", response_model=schemas.LeaguePulse)
@@ -79,37 +164,7 @@ def league_pulse(client: Client, season: str | None = None) -> dict:
         indexed_snapshot = snapshot_for_day(day, client)
         snapshot = indexed_snapshot.reset_index()
         with degraded.section("next_slate"):
-            slate = upcoming_games(client.schedule())
-            rest = (
-                team_rest_features(client.team_games(), tipoff=slate["tipoff"].iloc[0])
-                if not slate.empty
-                else None
-            )
-            model = get_outcome_model()
-            for game in slate.itertuples():
-                fatigue = {}
-                if rest is not None and game.home in rest.index and game.away in rest.index:
-                    home_rest, away_rest = rest.loc[game.home], rest.loc[game.away]
-                    fatigue = {
-                        "rest_diff": float(home_rest["rest_days"] - away_rest["rest_days"]),
-                        "b2b_diff": float(home_rest["b2b"] - away_rest["b2b"]),
-                        "three_in_four_diff": float(
-                            home_rest["three_in_four"] - away_rest["three_in_four"]
-                        ),
-                    }
-                probability = float(
-                    model.predict_proba(
-                        matchup_features(indexed_snapshot, game.home, game.away, **fatigue)
-                    ).iloc[0]
-                )
-                next_slate.append(
-                    {
-                        "home": game.home,
-                        "away": game.away,
-                        "tipoff": pd.Timestamp(game.tipoff).isoformat(),
-                        "home_win_prob": probability,
-                    }
-                )
+            next_slate = slate_predictions(client, indexed_snapshot)
     else:
         snapshot = team_form_snapshot(client.team_games(selected)).reset_index()
     if snapshot.columns[0] != "team":

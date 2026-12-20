@@ -415,3 +415,44 @@ footer { border-top: 1px solid var(--line-soft); padding: 34px 0 100px; }
 .degraded-note { margin: 12px 0; padding: 9px 12px; border-left: 3px solid var(--orange);
   background: rgba(255,107,61,.07); color: var(--muted); font-size: 11px; line-height: 1.55; border-radius: 4px; }
 .degraded-note b { color: var(--paper); margin-right: 4px; }
+
+/* Tonight: the default screen */
+.tonight-head { margin-bottom: 18px; }
+.tonight-head .section-title { font-size: clamp(48px, 7vw, 88px); }
+.tonight-summary { margin: 8px 0 0; color: var(--paper); font: 13px var(--mono); }
+.tonight-last { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px;
+  margin: 0 0 14px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel);
+  color: var(--paper); font: 13px var(--body); }
+.tonight-last b { color: var(--lime); font-weight: 700; }
+.tonight-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.tonight-card { display: flex; flex-direction: column; gap: 12px; padding: 16px 18px; border: 1px solid var(--line);
+  border-radius: var(--radius); background: var(--panel); }
+.tonight-card header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tonight-tip { color: var(--paper); font: 500 13px var(--mono); }
+.tonight-tag { padding: 3px 8px; border-radius: 999px; background: rgba(255, 92, 53, .14); color: var(--orange-2);
+  font: 11px var(--mono); }
+.tonight-teams { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 10px; }
+.tonight-team { display: flex; flex-direction: column; gap: 2px; color: var(--muted); }
+.tonight-team.home { align-items: flex-end; text-align: right; }
+.tonight-team b { color: var(--paper); font: 600 30px/1 var(--display); letter-spacing: .01em; }
+.tonight-team span { font: 500 15px var(--mono); }
+.tonight-team.fav span { color: var(--lime); }
+.tonight-at { padding-bottom: 6px; color: var(--muted); font: 14px var(--mono); }
+.tonight-bar { height: 5px; border-radius: 3px;
+  background: linear-gradient(90deg, var(--orange) 0 var(--away), var(--blue) var(--away) 100%); }
+.tonight-scorers { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height: 64px; }
+.tonight-scorers h3 { margin: 0 0 6px; color: var(--muted); font: 500 11px var(--mono); letter-spacing: .08em; }
+.tonight-scorers ul { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.tonight-scorers li { display: flex; align-items: baseline; gap: 6px; min-width: 0; color: var(--paper); font: 14px var(--body); }
+.tonight-scorers li span { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tonight-scorers li b { flex: none; font: 600 14px var(--mono); }
+.tonight-scorers li small { flex: none; white-space: nowrap; color: var(--muted); font: 11px var(--mono); }
+.tonight-pending { grid-column: 1 / -1; margin: 0; color: var(--muted); font: 12px var(--mono); }
+.tonight-open { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--orange-2);
+  font: 600 13px var(--body); cursor: pointer; }
+.tonight-open:hover, .tonight-open:focus-visible { color: var(--paper); text-decoration: underline; }
+.tonight-note { margin: 14px 0 0; color: var(--muted); font: 12px/1.5 var(--body); }
+.tonight-note.stale-note, .tonight-content .stale-note { color: var(--orange-2); }
+.link-button { padding: 0; border: 0; background: none; color: var(--orange-2); font: 600 13px var(--body); cursor: pointer; }
+.link-button:hover, .link-button:focus-visible { color: var(--paper); text-decoration: underline; }
+@media (min-width: 901px) { .more-matchup { display: none; } }
