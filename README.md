@@ -366,7 +366,14 @@ uv run python -m nba_insights.markets note --vault <dir>  # Obsidian game-day no
 
 Each snapshot also logs the latest official NBA injury report and records an
 injury-adjusted model probability beside the full-strength one, so `report`
-scores both. To read the current report by team (expected minutes out per
+scores both. The full-strength probabilities (never the prices or the
+injury-adjusted ones) feed the model track record on League pulse.
+
+Each `snapshot` run also logs the points model's projections for every
+team's top-five rotation in games tipping within 36 hours, rewriting a
+game's rows until tip-off so the log keeps the last pre-game projection
+(cache key `predictions/points/{season}`, no injury inputs). It's there so
+the points model can be scored on real slates. To read the current report by team (expected minutes out per
 listed player):
 
 ```bash

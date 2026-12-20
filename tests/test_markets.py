@@ -293,6 +293,106 @@ def test_take_snapshot_skips_stale_fallback_prices(tmp_path, fake_model):
     assert tracker.load_snapshots(client)["SOURCE"].tolist() == ["polymarket"]
 
 
+def test_log_projections_rewrites_upcoming_games_until_tip(tmp_path, monkeypatch):
+    from nba_insights.api import shared
+    from nba_insights.ml import performance, projections
+
+    form = pd.DataFrame(
+        {"form_net": [1.0, -1.0], "form_drtg": [110.0, 112.0], "form_pace": [99.0, 100.0]},
+        index=["NYK", "MIN"],
+    )
+    monkeypatch.setattr(shared, "snapshot_for_day", lambda day, client: form)
+    monkeypatch.setattr(performance.PlayerPointsModel, "load", classmethod(lambda cls, path: "m"))
+    calls = []
+
+    def fake_rotation(season_games, team, opponent_form, home, model, *, top):
+        calls.append((team, home, float(opponent_form["form_net"]), model, top))
+        return [
+            {
+                "player_id": 1 if home else 2,
+                "player": "Home Star" if home else "Away Star",
+                "minutes_recent": 34.0,
+                "projected_points": 25.0 if home else 18.0,
+                "interval_80": [17.0, 33.0],
+                "projected_line": {"PTS": 25.0, "REB": 6.0, "AST": 5.0, "STL": 1.0, "FG3M": 2.0},
+                "last_10": 24.0,
+            }
+        ]
+
+    monkeypatch.setattr(projections, "project_rotation", fake_rotation)
+
+    class Client(FakeClient):
+        def player_games(self, season=None):
+            return pd.DataFrame()
+
+    cache = Cache(tmp_path / "cache.sqlite3")
+    client = Client(cache)
+    # 00:30Z: both games tip at 01:00Z; GSW/MEM aren't in the team snapshot, so skipped
+    now = pd.Timestamp("2026-11-20T00:30Z")
+    assert tracker.log_projections(client, now=now) == 2
+    # each side is projected against the *opponent's* form, top five
+    assert calls == [("MIN", True, 1.0, "m", 5), ("NYK", False, -1.0, "m", 5)]
+    log = cache.get(projections.projection_key(tracker.calendar_season()))
+    assert log[["TEAM", "OPPONENT", "HOME", "PROJ_PTS"]].values.tolist() == [
+        ["MIN", "NYK", True, 25.0],
+        ["NYK", "MIN", False, 18.0],
+    ]
+    assert (log["LOGGED_AT"] == now).all() and (log["GAME_ID"] == "0022600271").all()
+
+    # after tip-off nothing is upcoming: the pre-game rows stay as they were
+    assert tracker.log_projections(client, now=pd.Timestamp("2026-11-20T01:30Z")) == 0
+    assert cache.get(projections.projection_key(tracker.calendar_season())).equals(log)
+
+
+def test_log_projections_rechecks_the_clock_before_writing(tmp_path, monkeypatch):
+    # the run starts before the 01:00Z tip but finishes after it: nothing is
+    # written as pre-game
+    from nba_insights.api import shared
+    from nba_insights.ml import performance, projections
+
+    form = pd.DataFrame(
+        {"form_net": [0.0, 0.0], "form_drtg": [110.0, 110.0], "form_pace": [99.0, 99.0]},
+        index=["NYK", "MIN"],
+    )
+    monkeypatch.setattr(shared, "snapshot_for_day", lambda day, client: form)
+    monkeypatch.setattr(performance.PlayerPointsModel, "load", classmethod(lambda cls, path: "m"))
+    player = {
+        "player_id": 1,
+        "player": "P",
+        "minutes_recent": 30.0,
+        "projected_points": 20.0,
+        "interval_80": None,
+        "projected_line": {"PTS": 20.0},
+        "last_10": 19.0,
+    }
+    monkeypatch.setattr(projections, "project_rotation", lambda *args, **kwargs: [player])
+    clock = iter([pd.Timestamp("2026-11-20T00:59:58Z"), pd.Timestamp("2026-11-20T01:00:15Z")])
+    real_now = pd.Timestamp.now
+    monkeypatch.setattr(
+        pd.Timestamp, "now", staticmethod(lambda tz=None: next(clock, real_now(tz)))
+    )
+
+    class Client(FakeClient):
+        def player_games(self, season=None):
+            return pd.DataFrame()
+
+    cache = Cache(tmp_path / "cache.sqlite3")
+    tracker.log_projections(Client(cache))
+    stored = cache.get(projections.projection_key(tracker.calendar_season()))
+    assert stored is None or stored.empty
+
+
+def test_log_projections_without_a_points_model_logs_nothing(tmp_path, monkeypatch):
+    from nba_insights.ml import performance
+
+    def missing(cls, path):
+        raise FileNotFoundError(path)
+
+    monkeypatch.setattr(performance.PlayerPointsModel, "load", classmethod(missing))
+    cache = Cache(tmp_path / "cache.sqlite3")
+    assert tracker.log_projections(FakeClient(cache), now=pd.Timestamp("2026-11-20T00:30Z")) == 0
+
+
 def test_is_fresh_requires_a_fetch_stamp():
     now = pd.Timestamp("2026-11-20T00:45Z")
     prices = decode_kalshi([kalshi_market("MEM", "0.66", "0.67")])
