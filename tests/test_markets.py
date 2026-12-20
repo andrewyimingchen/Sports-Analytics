@@ -365,3 +365,14 @@ def test_first_tip_today_uses_the_eastern_slate():
         "2026-11-20T01:00Z"
     )
     assert tracker.first_tip_today(games, pd.Timestamp("2026-11-21T18:00Z")) is None
+
+
+def test_load_drift_reads_the_report_and_tolerates_missing_or_bad_files(tmp_path):
+    path = tmp_path / "drift.json"
+    assert tracker.load_drift(path) is None  # missing
+    path.write_text("{not json")
+    assert tracker.load_drift(path) is None
+    path.write_text("[1, 2]")
+    assert tracker.load_drift(path) is None  # not a report
+    path.write_text('{"drift": {"status": "ok"}}')
+    assert tracker.load_drift(path) == {"drift": {"status": "ok"}}

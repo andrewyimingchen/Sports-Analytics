@@ -2,8 +2,9 @@
 
 One Markdown note per game day: each game's exchange price next to the
 outcome model (full strength and injury-adjusted), the injury report's
-notable absences, the biggest model-vs-market gaps as a parlay check, and
--- once the games are final -- results. :mod:`nba_insights.markets` writes
+notable absences, the model's calibration-drift verdict, the biggest
+model-vs-market gaps as a parlay check, and -- once the games are final --
+results. :mod:`nba_insights.markets` writes
 it (``markets note``); this module only turns frames into text.
 
 The generated part sits between :data:`NOTE_START` and :data:`NOTE_END`
@@ -34,6 +35,8 @@ PARLAY_LEGS = 3
 MIN_TRACKED_GAMES = 100
 # injury rows shown: players expected to play at least this many minutes
 MIN_SHOWN_MINUTES = 5.0
+# a drift report older than this means the nightly pipeline missed a run
+DRIFT_REPORT_MAX_AGE = pd.Timedelta(hours=36)
 
 
 def note_name(date: str) -> str:
@@ -233,6 +236,52 @@ def _parlay_section(legs: pd.DataFrame, earned: bool, record: str) -> list[str]:
     return out
 
 
+def _health_section(drift: dict | None, now: pd.Timestamp) -> list[str]:
+    """Callout for the pipeline's drift report (ml.drift.live_calibration)."""
+    if not drift or not isinstance(drift.get("drift"), dict):
+        return ["No drift report yet: the nightly pipeline writes one after each run."]
+    verdict, recent = drift["drift"], drift.get("recent") or {}
+    reference = drift.get("reference") or {}
+    status = verdict.get("status")
+    title = {
+        "ok": "[!success] No calibration drift",
+        "drift": "[!warning] The model is drifting",
+    }.get(status, "[!info] Drift not judged yet")
+    lines = [f"> {title}"]
+    ref_loss = verdict.get("reference_log_loss", verdict.get("holdout_log_loss"))
+    ref_loss = reference.get("log_loss") if ref_loss is None else ref_loss
+    where = (
+        "earlier this season"
+        if reference.get("source") == "season_before_recent_window"
+        else "the holdout"
+    )
+    if recent.get("log_loss") is not None and ref_loss is not None:
+        detail = (
+            f"> Last {recent.get('days', 28)} days: log loss {recent['log_loss']:.3f} over "
+            f"{recent.get('n_games', 0)} games ({recent.get('accuracy', float('nan')):.1%} "
+            f"right) vs {ref_loss:.3f} {where}."
+        )
+        if verdict.get("threshold") is not None:
+            detail += f" Drift fires above {verdict['threshold']:.3f}."
+        lines.append(detail)
+    if status in ("insufficient_games", "insufficient_reference"):
+        lines.append(
+            f"> Needs {verdict.get('needed', '?')} games to judge; has {verdict.get('games', 0)}."
+        )
+    elif status == "no_reference":
+        lines.append("> No reference log loss recorded for this model.")
+    generated = drift.get("generated_at")
+    if generated:
+        when = pd.Timestamp(generated)
+        stamp = when.tz_convert(EASTERN).strftime("%Y-%m-%d %I:%M %p ET")
+        line = f"> Checked {stamp}."
+        if now - when > DRIFT_REPORT_MAX_AGE:
+            age = (now - when).total_seconds() / 86400
+            line += f" That report is {age:.1f} days old: check the nightly pipeline."
+        lines.append(line)
+    return lines
+
+
 def render_note(
     date: str,
     slate: pd.DataFrame,
@@ -243,12 +292,14 @@ def render_note(
     updated: pd.Timestamp,
     previous: str | None = None,
     following: str | None = None,
+    drift: dict | None = None,
 ) -> tuple[str, str]:
     """(frontmatter, generated block) for one game day's note.
 
     *players* is :func:`~nba_insights.analysis.injuries.injured_minutes`
     output for the report that applied to *date* (*report_at*, naive ET),
     or empty. *previous* / *following* are adjacent game dates for links.
+    *drift* is the pipeline's drift report (``drift.json``), if any.
     """
     final = bool(len(slate)) and slate["HOME_WIN"].notna().all()
     earned, record = track_record(scorecard)
@@ -303,6 +354,10 @@ def render_note(
             if not players.empty
             else ["No injury report logged for this day."]
         ),
+        "",
+        "## Model health",
+        "",
+        *_health_section(drift, updated),
         "",
         "## Parlay check",
         "",

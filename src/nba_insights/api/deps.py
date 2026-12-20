@@ -15,7 +15,12 @@ from typing import Annotated, Any
 from fastapi import Depends
 
 from nba_insights.analysis import ROSTER_INPUT_VERSION
-from nba_insights.config import DATA_DIR, MANIFEST_PATH, MODELS_DIR, set_season_started_check
+from nba_insights.config import (
+    DATA_DIR,
+    DRIFT_PATH,
+    MANIFEST_PATH,
+    set_season_started_check,
+)
 from nba_insights.errors import ArtifactUnavailableError
 from nba_insights.ingest import NBAClient
 from nba_insights.ml import GameOutcomeModel, PlayerPointsModel, WinCurve
@@ -191,7 +196,7 @@ def get_drift_report() -> dict[str, Any] | None:
     Read per request so a new nightly report shows up without a restart.
     """
     try:
-        return json.loads((MODELS_DIR / "drift.json").read_text())
+        return json.loads(DRIFT_PATH.read_text())
     except (OSError, ValueError):
         return None
 

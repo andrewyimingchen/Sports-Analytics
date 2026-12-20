@@ -98,7 +98,7 @@ def test_track_record_needs_volume_and_a_better_log_loss():
     assert earned and "150 finished games" in summary
 
 
-def render(home_win=(float("nan"), float("nan"))) -> tuple[str, str]:
+def render(home_win=(float("nan"), float("nan")), drift=None) -> tuple[str, str]:
     slate = slate_table(lines_frame(), games_frame(home_win), "2026-11-20")
     return render_note(
         "2026-11-20",
@@ -109,6 +109,7 @@ def render(home_win=(float("nan"), float("nan"))) -> tuple[str, str]:
         updated=pd.Timestamp("2026-11-20T22:06Z"),
         previous="2026-11-19",
         following="2026-11-21",
+        drift=drift,
     )
 
 
@@ -128,6 +129,53 @@ def test_render_note_adds_results_once_final():
     assert note_frontmatter(frontmatter + "\n")["final"] == "true"
     assert "BKN won ✅" in block  # model liked BKN
     assert "CHA won ✅" in block  # model liked CHA over ATL
+
+
+RECENT = {"days": 28, "n_games": 172, "accuracy": 0.622, "log_loss": 0.6686}
+
+
+def health(block: str) -> str:
+    return block.split("## Model health", 1)[1].split("## Parlay check", 1)[0]
+
+
+def test_note_reports_no_drift_against_earlier_games_this_season():
+    drift = {
+        "generated_at": "2026-11-20T11:06:35+00:00",
+        "recent": RECENT,
+        "reference": {"source": "season_before_recent_window", "log_loss": 0.599},
+        "drift": {"status": "ok", "reference_log_loss": 0.599, "threshold": 0.687},
+    }
+    section = health(render(drift=drift)[1])
+    assert "[!success] No calibration drift" in section
+    assert "log loss 0.669 over 172 games (62.2% right) vs 0.599 earlier this season" in section
+    assert "Drift fires above 0.687." in section
+    assert "Checked 2026-11-20 06:06 AM ET." in section and "days old" not in section
+
+
+def test_note_reads_an_older_report_shape_and_flags_drift():
+    drift = {  # before same-season references: holdout_log_loss, no source
+        "generated_at": "2026-11-20T11:00:00+00:00",
+        "recent": RECENT,
+        "reference": {"log_loss": 0.631},
+        "drift": {"status": "drift", "holdout_log_loss": 0.631, "threshold": 0.660},
+    }
+    section = health(render(drift=drift)[1])
+    assert "[!warning] The model is drifting" in section
+    assert "vs 0.631 the holdout" in section
+
+
+def test_note_says_when_drift_is_not_judged_or_the_report_is_old():
+    drift = {
+        "generated_at": "2026-11-17T11:00:00+00:00",  # 3.5 days before the note
+        "recent": {"days": 28, "n_games": 40},
+        "reference": {},
+        "drift": {"status": "insufficient_games", "games": 40, "needed": 100},
+    }
+    section = health(render(drift=drift)[1])
+    assert "[!info] Drift not judged yet" in section
+    assert "Needs 100 games to judge; has 40." in section
+    assert "3.5 days old: check the nightly pipeline" in section
+    assert "No drift report yet" in health(render()[1])
 
 
 def test_merge_note_keeps_owner_text_and_replaces_generated_block():

@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 DATA_DIR = Path(os.environ.get("NBA_INSIGHTS_DATA_DIR", "data"))
 CACHE_DB = DATA_DIR / "cache.sqlite3"
 MODELS_DIR = DATA_DIR / "models"
+# calibration-drift report: written by the pipeline, read by the API and notes
+DRIFT_PATH = MODELS_DIR / "drift.json"
 # Tracked (committed) record of how the artifacts in MODELS_DIR were produced.
 MANIFEST_PATH = Path(os.environ.get("NBA_INSIGHTS_MANIFEST", "models/manifest.json"))
 
