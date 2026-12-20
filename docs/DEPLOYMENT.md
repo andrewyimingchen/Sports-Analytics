@@ -220,6 +220,52 @@ only the frontmatter and the block between the `%% possession-lab:start %%`
 The note holds prices and scraped injury data, so keep the vault private
 (the same guardrails as the cache).
 
+### Serving the API
+
+`possession-lab-api.service` keeps the API and the PWA (`/app/`) running
+from the same runner checkout, restarting on failure and starting with the
+user's systemd manager (under WSL, when WSL starts; this needs
+`loginctl enable-linger $USER` once, as the timers do). Edit the two
+`NBA_INSIGHTS_*` paths as for the pipeline, then:
+
+```bash
+cp deploy/systemd/possession-lab-api.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now possession-lab-api
+curl -s localhost:8000/readyz             # then open http://localhost:8000/app/
+journalctl --user -u possession-lab-api -f
+```
+
+It listens on `127.0.0.1:8000`. Override with `POSSESSION_LAB_API_HOST` /
+`POSSESSION_LAB_API_PORT` in `~/.config/possession-lab/env`, then
+`systemctl --user restart possession-lab-api`. Code changes reach it when
+you update the runner and restart the service.
+
+The API loads models and metrics once per process, so the pipeline service
+restarts it after every run (`ExecStopPost=... try-restart`, a no-op when
+the API service isn't running). Reinstall `possession-lab-pipeline.service`
+after adding the API service to pick that up. After a manual retrain, run
+`systemctl --user restart possession-lab-api` yourself.
+
+**Phone access.** To open the PWA from a phone, either set
+`POSSESSION_LAB_API_HOST=0.0.0.0` so it listens on your home network (under
+WSL this also needs `networkingMode=mirrored` in `.wslconfig` plus an inbound
+Hyper-V firewall rule for the port), or keep it on localhost and put an HTTPS
+proxy such as `tailscale serve` in front. Browsers
+enable the PWA's offline mode and full install only over HTTPS (or on
+localhost), so plain `http://<lan-ip>:8000` works but installs as a shortcut.
+
+Local callers get private data such as scraped contracts (see Remote API
+safeguards below). A proxy on the same machine connects from 127.0.0.1, so
+the API treats its requests as remote only when it sends `X-Forwarded-For`,
+`X-Real-IP`, or `Forwarded`. Never point a raw TCP forwarder at the
+localhost listener (a Windows `netsh interface portproxy`, `socat`, `ssh -L`):
+it adds no header, so every phone request would arrive as local, with
+contract access. Use an HTTP proxy that sets `X-Forwarded-For`, or listen on
+`0.0.0.0` so the API sees the phone's own address. Then check: from the phone,
+`/players/1628983/contract` must return 403 (or 401 with an API key set),
+never contract data.
+
 ## Monitoring and backups
 
 **Error tracking (optional).** Set `SENTRY_DSN` and the API reports

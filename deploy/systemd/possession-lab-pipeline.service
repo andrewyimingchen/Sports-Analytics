@@ -20,3 +20,8 @@ ExecStart=%h/.local/bin/uv run --frozen --no-sync python -m nba_insights.pipelin
 NoNewPrivileges=yes
 Nice=10
 IOSchedulingClass=idle
+# Reload the API (possession-lab-api.service) so it serves the retrained
+# models and fresh metrics: it loads them once per process. ExecStopPost runs
+# even when the pipeline exits non-zero (alerts); try-restart is a no-op when
+# the API service isn't running.
+ExecStopPost=-/usr/bin/systemctl --user try-restart possession-lab-api.service

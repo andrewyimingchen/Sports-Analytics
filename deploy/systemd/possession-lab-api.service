@@ -1,0 +1,32 @@
+# The POSSESSION LAB API and PWA (/app/) as a long-running systemd *user*
+# service (no root). Install: see docs/DEPLOYMENT.md#serving-the-api.
+#
+# Same runner checkout and --no-sync rule as possession-lab-pipeline.service,
+# serving the data the pipeline and price tracker write. One worker: the
+# remote-request limiter is per process.
+#
+# Listens on this machine only by default. To open the PWA from a phone on
+# your network, set POSSESSION_LAB_API_HOST=0.0.0.0 in the EnvironmentFile
+# (and read the warning about local proxies in the docs first).
+[Unit]
+Description=POSSESSION LAB API and PWA
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/possession-lab-runner
+# EDIT: the data directory and tracked model manifest the API serves.
+Environment=NBA_INSIGHTS_DATA_DIR=%h/Sports-Analytics/data
+Environment=NBA_INSIGHTS_MANIFEST=%h/Sports-Analytics/models/manifest.json
+Environment=POSSESSION_LAB_API_HOST=127.0.0.1
+Environment=POSSESSION_LAB_API_PORT=8000
+# Optional overrides and secrets (POSSESSION_LAB_API_HOST=0.0.0.0,
+# POSSESSION_LAB_API_KEY=...), chmod 600; "-" = may be absent.
+EnvironmentFile=-%h/.config/possession-lab/env
+ExecStart=%h/.local/bin/uv run --frozen --no-sync uvicorn nba_insights.api:app --host ${POSSESSION_LAB_API_HOST} --port ${POSSESSION_LAB_API_PORT} --workers 1
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
