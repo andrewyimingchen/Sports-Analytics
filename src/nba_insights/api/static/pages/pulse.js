@@ -21,15 +21,29 @@ function surname(name) {
 }
 // Projected top scorer per team on each card, filled in after the slate
 // renders (four requests at a time). Optional: a failed projection leaves
-// the card as it was.
+// the card as it was. The endpoint picks the rotation by minutes, then sorts
+// by projected points, so ask for the whole top five and take the first.
+function updateScorerNote(staleAsOf) {
+  const slate = document.querySelector("#pulse-content .pulse-slate");
+  if (!slate) return;
+  let note = slate.querySelector(".slate-scorer-note");
+  if (!note) {
+    note = document.createElement("p");
+    note.className = "slate-scorer-note";
+    slate.append(note);
+  }
+  const stale = staleAsOf ? ` Player data is from ${escapeHTML(new Date(staleAsOf).toLocaleDateString(undefined, { month:"short", day:"numeric" }))}: the latest refresh failed.` : "";
+  note.classList.toggle("stale-note", Boolean(staleAsOf));
+  note.innerHTML = `Bottom line: each team's projected top scorer (points), assuming the usual rotation.${stale}`;
+}
 async function loadSlateScorers(request) {
   const cards = [...document.querySelectorAll("#pulse-content .slate-card")];
-  let next = 0, shown = 0, staleAsOf = null;
+  let next = 0, staleAsOf = null;
   const worker = async () => {
     while (next < cards.length) {
       const card = cards[next++];
       try {
-        const params = new URLSearchParams({ home: card.dataset.home, away: card.dataset.away, top: "1" });
+        const params = new URLSearchParams({ home: card.dataset.home, away: card.dataset.away, top: "5" });
         const data = await api(`/predict/matchup-players?${params}`);
         if (request !== pulseRequest) return;
         const [away, home] = [data.away.players[0], data.home.players[0]];
@@ -38,16 +52,12 @@ async function loadSlateScorers(request) {
         const spoken = [[data.away.team, away], [data.home.team, home]].filter(([, player]) => player)
           .map(([team, player]) => `${escapeHTML(player.player)} ${fmt(player.projected_points)} points for ${escapeHTML(team)}`).join(", ");
         card.insertAdjacentHTML("beforeend", `<span class="slate-scorers" aria-label="Projected top scorers: ${spoken}">${part(away)} · ${part(home)}</span>`);
-        shown += 1;
-        if (data.stale) staleAsOf = data.data_as_of;
+        if (data.stale && !staleAsOf) staleAsOf = data.data_as_of;
+        updateScorerNote(staleAsOf); // shown with the first line, stale warning as soon as it applies
       } catch { /* the card keeps its win chances */ }
     }
   };
   await Promise.all(Array.from({ length: Math.min(4, cards.length) }, worker));
-  if (request !== pulseRequest || !shown) return;
-  const stale = staleAsOf ? ` Player data is from ${escapeHTML(new Date(staleAsOf).toLocaleDateString(undefined, { month:"short", day:"numeric" }))}: the latest refresh failed.` : "";
-  document.querySelector("#pulse-content .pulse-slate")?.insertAdjacentHTML("beforeend",
-    `<p class="slate-scorer-note${staleAsOf ? " stale-note" : ""}">Bottom line: each team's projected top scorer (points), assuming the usual rotation.${stale}</p>`);
 }
 async function loadPulse() {
   if (pulseLoaded) return;

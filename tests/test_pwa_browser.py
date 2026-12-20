@@ -560,6 +560,43 @@ def test_pulse_cards_show_each_teams_projected_top_scorer(page, base_url):
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
 
 
+def test_pulse_cards_name_the_top_projected_scorer_and_warn_when_stale(page, base_url):
+    _pulse_with_slate(
+        page, [{"away": "T1", "home": "T2", "home_win_prob": 0.6, "tipoff": "2026-12-18T01:00Z"}]
+    )
+    seen = []
+
+    def two_scorers(route):
+        seen.append(route.request.url)
+        player = {"player_id": 1, "minutes_recent": 30, "interval_80": None, "projected_line": {}}
+        side = {"opponent": "T2", "home": False}
+        route.fulfill(
+            json={
+                # the endpoint lists players by projected points: the first is the top scorer
+                "away": {
+                    **side,
+                    "team": "T1",
+                    "players": [
+                        {**player, "player": "Big Scorer", "projected_points": 28, "last_10": 27},
+                        {**player, "player": "Iron Man", "projected_points": 12, "last_10": 11},
+                    ],
+                },
+                "home": {"team": "T2", "opponent": "T1", "home": True, "players": []},
+                "note": "",
+                "data_as_of": "2026-12-10T08:00:00+00:00",
+                "stale": True,
+            }
+        )
+
+    page.context.route("**/predict/matchup-players?*", two_scorers)
+    _open(page, base_url, "pulse")
+    line = page.wait_for_selector(".slate-card .slate-scorers")
+    assert line.inner_text() == "Scorer 28.0 · —"
+    assert "top=5" in seen[0]
+    note = page.locator(".slate-scorer-note.stale-note")
+    assert "latest refresh failed" in note.inner_text()
+
+
 def test_pulse_cards_keep_their_odds_when_projections_fail(page, base_url):
     _pulse_with_slate(
         page, [{"away": "T1", "home": "T2", "home_win_prob": 0.6, "tipoff": "2026-12-18T01:00Z"}]
