@@ -271,6 +271,9 @@ input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px r
 .track-games .miss .track-mark { color: var(--red); }
 .track-note { margin: 0 0 6px; color: var(--muted); font: 10px var(--mono); }
 .track-note.stale-note { color: var(--orange-2); }
+.track-points { margin-top: 16px; }
+.track-points h3 { margin: 0 0 10px; font: 600 16px var(--display); text-transform: uppercase; }
+.track-points h3 small { margin-left: 8px; color: var(--muted); font: 10px var(--mono); letter-spacing: .08em; }
 .more-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 14px; }
 .more-card { min-height: 170px; padding: 24px; border: 1px solid var(--line-soft);
   border-radius: var(--radius); background: var(--panel); color: var(--paper); text-align: left;

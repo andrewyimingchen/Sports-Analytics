@@ -856,6 +856,40 @@ def test_track_record_scores_logged_picks(api, monkeypatch):
     assert body["schedule_as_of"] is None and body["current_season"] in (True, False)
 
 
+def test_points_record_scores_the_projection_log(api, monkeypatch):
+    from test_points_record import _log, _player_games, _schedule
+
+    keys = []
+
+    class Log:
+        def get(self, key):
+            keys.append(key)
+            return _log()
+
+        def entry_info(self, key, ttl=None):
+            return {"fetched_at": "2026-12-20T11:00:00+00:00", "stale": True}
+
+    monkeypatch.setattr(FakeNBAClient, "cache", Log(), raising=False)
+    monkeypatch.setattr(FakeNBAClient, "_season_ttl", lambda self, season: None, raising=False)
+    monkeypatch.setattr(FakeNBAClient, "schedule", lambda self, season=None: _schedule())
+    monkeypatch.setattr(FakeNBAClient, "player_games", lambda self, season=None: _player_games())
+    body = api.get("/league/points-record", params={"season": "2026-27"}).json()
+    assert keys == ["predictions/points/2026-27"]
+    assert body["last_day"]["players"] == 2 and body["did_not_play"] == 1
+    assert body["stale"] is True and body["data_as_of"].startswith("2026-12-20")
+    assert body["last_logged_at"].startswith("2026-12-20T23:00")
+
+
+def test_points_record_without_a_log(api, monkeypatch):
+    class NoLog:
+        def get(self, key):
+            return None
+
+    monkeypatch.setattr(FakeNBAClient, "cache", NoLog(), raising=False)
+    body = api.get("/league/points-record").json()
+    assert body["last_day"] is None and body["stale"] is False
+
+
 def test_season_prediction_tables(api, monkeypatch):
     table = pd.DataFrame(
         {
@@ -1228,7 +1262,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v37" in service_worker.text
+    assert "nba-insights-shell-v38" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text

@@ -165,6 +165,49 @@ class TrackRecord(Schema):
     note: str
 
 
+class PointsRecordSummary(Schema):
+    players: int
+    mae: float | None = Field(description="Mean absolute error of the projection, points.")
+    baseline_mae: float | None = Field(description="The same for the 10-game average.")
+    bias: float | None = Field(description="Mean projection minus actual (positive: too high).")
+    within_80: float | None = Field(description="Share of results inside the 80% range.")
+
+
+class PointsRecordPlayer(Schema):
+    player_id: int
+    player: str
+    team: str
+    opponent: str
+    projected_points: float
+    interval_80: list[float] | None
+    points: int
+    last_10: float | None
+
+
+class PointsRecordDay(PointsRecordSummary):
+    date: str
+    results: list[PointsRecordPlayer] = Field(description="Worst miss first.")
+
+
+class PointsRecordRecent(PointsRecordSummary):
+    days: int
+
+
+class PointsRecord(Schema):
+    season: str
+    since: str | None
+    last_day: PointsRecordDay | None
+    recent: PointsRecordRecent
+    season_to_date: PointsRecordSummary
+    did_not_play: int = Field(description="Projected rotation players who didn't play.")
+    results_pending: int = Field(description="Final games not yet in the player game log.")
+    last_logged_at: str | None = Field(description="Newest logged projection for any game.")
+    current_season: bool
+    data_as_of: str | None = Field(description="When the player game log was fetched.")
+    stale: bool
+    note: str
+
+
 class LeaguePulse(Schema):
     season: str
     minimum_games: int
