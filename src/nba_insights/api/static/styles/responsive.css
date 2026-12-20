@@ -87,3 +87,6 @@
   #pulse-season { width: 99px; padding-left: 10px; font-size: 12px; }
   #pulse-context { font-size: 10px; }
 }
+@media (max-width: 640px) {
+  .scorer-grid { grid-template-columns: 1fr; }
+}

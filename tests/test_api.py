@@ -741,6 +741,69 @@ def test_simulation_and_player_points(api_with_models):
     assert "PTS" in points.json()["recent_averages"]
 
 
+def test_matchup_players_projects_each_sides_rotation(api_with_models, monkeypatch):
+    rows = []
+    for game in range(6):
+        date = f"2026-01-{game + 1:02d}"
+        for player_id, name, team, minutes in [
+            (1, "Alice Hooper", "T1", 35),
+            (2, "Bea Guard", "T1", 28),
+            (3, "Cy Bench", "T1", 8),
+            (4, "Dan Center", "T4", 33),
+        ]:
+            rows.append(
+                {
+                    "PLAYER_ID": player_id,
+                    "PLAYER_NAME": name,
+                    "TEAM_ABBREVIATION": team,
+                    "GAME_ID": f"G{game}{team}",
+                    "GAME_DATE": date,
+                    "MIN": minutes,
+                    "PTS": 10.0 + player_id,
+                    "FGA": 10.0,
+                }
+            )
+    monkeypatch.setattr(FakeNBAClient, "player_games", lambda self, season=None: pd.DataFrame(rows))
+    seen = []
+
+    class SpyPointsModel(FakePointsModel):
+        def predict_line(self, features):
+            seen.append((int(features["home"].iloc[0]), float(features["own_missing_min"].iloc[0])))
+            line = super().predict_line(features)
+            line["PTS"] = 20.0 + float(features["min_r5"].iloc[0]) / 10
+            return line
+
+    app.dependency_overrides[get_points_model] = SpyPointsModel
+    r = api_with_models.get(
+        "/predict/matchup-players",
+        params={"home": "T1", "away": "T4", "top": 2, "home_missing_min": 30},
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["home"]["team"] == "T1" and body["home"]["opponent"] == "T4"
+    assert [p["player"] for p in body["home"]["players"]] == ["Alice Hooper", "Bea Guard"]
+    assert body["home"]["players"][0]["projected_points"] == pytest.approx(23.5)
+    assert body["home"]["players"][0]["interval_80"] == [19.0, 35.0]
+    assert body["away"]["home"] is False
+    assert [p["player_id"] for p in body["away"]["players"]] == [4]
+    assert "usual rotation" in body["note"]
+    # each side's minutes-out input reaches its own players, and venue is per side
+    assert sorted(seen) == [(0, 0.0), (1, 30.0), (1, 30.0)]
+
+    assert (
+        api_with_models.get(
+            "/predict/matchup-players", params={"home": "T1", "away": "T1"}
+        ).status_code
+        == 422
+    )
+    assert (
+        api_with_models.get(
+            "/predict/matchup-players", params={"home": "T1", "away": "ZZZ"}
+        ).status_code
+        == 404
+    )
+
+
 def test_season_prediction_tables(api, monkeypatch):
     table = pd.DataFrame(
         {
@@ -1113,7 +1176,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v34" in service_worker.text
+    assert "nba-insights-shell-v35" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text

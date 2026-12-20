@@ -18,6 +18,7 @@ from nba_insights.ml.features import (
     player_game_features,
     player_next_game_features,
     prior_minute_rates,
+    rotation_players,
     team_form_features,
     team_form_snapshot,
     upcoming_games,
@@ -209,6 +210,34 @@ def test_player_next_game_features_shape():
     assert len(x) == 1
     assert x["home"].iloc[0] == 1
     assert x["opp_form_net"].iloc[0] == -2.0
+
+
+def _log(rows):
+    return pd.DataFrame(rows, columns=["PLAYER_ID", "TEAM_ABBREVIATION", "GAME_DATE", "MIN"])
+
+
+def test_rotation_players_ranks_recent_minutes_on_the_current_team():
+    rows = []
+    for day in range(1, 7):  # T1 plays six games; the last five count
+        date = f"2026-12-{day:02d}"
+        rows.append((1, "T1", date, 36))  # starter every game
+        rows.append((2, "T1", date, 20 if day != 6 else 0))  # sat the last one: 0 MIN
+        if day >= 4:
+            rows.append((3, "T1", date, 30))  # traded in on Dec 4
+        else:
+            rows.append((3, "T2", date, 30))
+        if day <= 3:
+            rows.append((4, "T1", date, 40))  # traded away after Dec 3
+        else:
+            rows.append((4, "T2", date, 40))
+    log = _log(rows)
+    minutes = rotation_players(log, "T1", top=5)
+    assert list(minutes.index) == [1, 3, 2]  # 4 now plays for T2
+    assert minutes[1] == pytest.approx(36)
+    assert minutes[3] == pytest.approx(30 * 3 / 5)  # three of T1's last five games
+    assert minutes[2] == pytest.approx(20 * 4 / 5)  # 20 on Dec 2-5, 0 on Dec 6
+    assert list(rotation_players(log, "T1", top=2).index) == [1, 3]
+    assert rotation_players(log, "T9").empty
 
 
 # -- models -------------------------------------------------------------------

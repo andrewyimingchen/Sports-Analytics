@@ -356,6 +356,29 @@ class SeasonForecast(Schema):
     methodology: str
 
 
+class ProjectedScorer(Schema):
+    player_id: int
+    player: str
+    minutes_recent: float = Field(description="Minutes per game over the team's last 5 games.")
+    projected_points: float
+    interval_80: list[float] | None = Field(description="Empirical 80% interval for points.")
+    projected_line: dict[str, float]
+    last_10: float
+
+
+class TeamScorers(Schema):
+    team: str
+    opponent: str
+    home: bool
+    players: list[ProjectedScorer]
+
+
+class MatchupScorers(Schema):
+    home: TeamScorers
+    away: TeamScorers
+    note: str
+
+
 class PlayerPointsProjection(Schema):
     player: str
     opponent: str

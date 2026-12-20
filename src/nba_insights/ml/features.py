@@ -529,6 +529,30 @@ def player_game_features(
     return df[keep].dropna().reset_index(drop=True)
 
 
+def rotation_players(
+    player_games: pd.DataFrame, team: str, top: int = 5, games: int = 5
+) -> pd.Series:
+    """A team's *top* players by minutes over its last *games* games.
+
+    Only players whose most recent game was for *team* count (a traded
+    player shows up on his new team). Minutes average over the team's games,
+    so a game a player sat out counts as zero. Returns minutes per game
+    indexed by PLAYER_ID, highest first; empty when the team has no games.
+    """
+    df = player_games.copy()
+    df["GAME_DATE"] = pd.to_datetime(df["GAME_DATE"])
+    df["MIN"] = pd.to_numeric(df["MIN"], errors="coerce").fillna(0)
+    latest = df.sort_values("GAME_DATE").groupby("PLAYER_ID").tail(1)
+    current = latest.loc[latest["TEAM_ABBREVIATION"] == team, "PLAYER_ID"]
+    team_rows = df[df["TEAM_ABBREVIATION"] == team]
+    dates = team_rows["GAME_DATE"].drop_duplicates().nlargest(games)
+    if dates.empty:
+        return pd.Series(dtype=float, name="MIN")
+    recent = team_rows[team_rows["PLAYER_ID"].isin(current) & team_rows["GAME_DATE"].isin(dates)]
+    minutes = recent.groupby("PLAYER_ID")["MIN"].sum() / len(dates)
+    return minutes.sort_values(ascending=False, kind="stable").head(top).rename("MIN")
+
+
 def player_next_game_features(
     player_rows: pd.DataFrame,
     home: bool,
