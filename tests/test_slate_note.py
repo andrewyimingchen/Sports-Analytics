@@ -173,9 +173,22 @@ def test_note_says_when_drift_is_not_judged_or_the_report_is_old():
     }
     section = health(render(drift=drift)[1])
     assert "[!info] Drift not judged yet" in section
-    assert "Needs 100 games to judge; has 40." in section
+    assert "Needs 100 recent games to judge; has 40." in section
     assert "3.5 days old: check the nightly pipeline" in section
     assert "No drift report yet" in health(render()[1])
+
+
+def test_note_survives_odd_report_timestamps_and_names_a_thin_reference():
+    base = {
+        "recent": RECENT,
+        "reference": {"source": "season_before_recent_window"},
+        "drift": {"status": "insufficient_reference", "games": 40, "needed": 100},
+    }
+    section = health(render(drift={**base, "generated_at": "2026-11-20T11:00:00"})[1])
+    assert "Checked 2026-11-20 06:00 AM ET." in section  # naive read as UTC
+    assert "Needs 100 games earlier this season to compare against; has 40." in section
+    for bad in ("not a date", None, 12345678901234567890):
+        assert "Check time unknown." in health(render(drift={**base, "generated_at": bad})[1])
 
 
 def test_merge_note_keeps_owner_text_and_replaces_generated_block():

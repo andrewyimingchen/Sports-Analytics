@@ -236,6 +236,17 @@ def _parlay_section(legs: pd.DataFrame, earned: bool, record: str) -> list[str]:
     return out
 
 
+def _report_time(value: object) -> pd.Timestamp | None:
+    """A report's generated_at as an aware timestamp (naive read as UTC), or None."""
+    try:
+        when = pd.Timestamp(value)
+    except (TypeError, ValueError):
+        return None
+    if pd.isna(when):
+        return None
+    return when if when.tzinfo else when.tz_localize("UTC")
+
+
 def _health_section(drift: dict | None, now: pd.Timestamp) -> list[str]:
     """Callout for the pipeline's drift report (ml.drift.live_calibration)."""
     if not drift or not isinstance(drift.get("drift"), dict):
@@ -264,15 +275,22 @@ def _health_section(drift: dict | None, now: pd.Timestamp) -> list[str]:
         if verdict.get("threshold") is not None:
             detail += f" Drift fires above {verdict['threshold']:.3f}."
         lines.append(detail)
-    if status in ("insufficient_games", "insufficient_reference"):
+    if status == "insufficient_games":
         lines.append(
-            f"> Needs {verdict.get('needed', '?')} games to judge; has {verdict.get('games', 0)}."
+            f"> Needs {verdict.get('needed', '?')} recent games to judge; "
+            f"has {verdict.get('games', 0)}."
+        )
+    elif status == "insufficient_reference":
+        lines.append(
+            f"> Needs {verdict.get('needed', '?')} games earlier this season to compare "
+            f"against; has {verdict.get('games', 0)}."
         )
     elif status == "no_reference":
         lines.append("> No reference log loss recorded for this model.")
-    generated = drift.get("generated_at")
-    if generated:
-        when = pd.Timestamp(generated)
+    when = _report_time(drift.get("generated_at"))
+    if when is None:
+        lines.append("> Check time unknown.")
+    else:
         stamp = when.tz_convert(EASTERN).strftime("%Y-%m-%d %I:%M %p ET")
         line = f"> Checked {stamp}."
         if now - when > DRIFT_REPORT_MAX_AGE:
