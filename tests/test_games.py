@@ -194,4 +194,7 @@ def test_scoreboard_orders_a_day_by_tip_off():
     )
     board = scoreboard(schedule)
     assert board["GAME_ID"].tolist() == ["early", "late", "next"]
+    # concatenated schedules can repeat index labels: still one row per game
+    doubled = scoreboard(pd.concat([schedule.iloc[:1], schedule.iloc[1:2].set_axis([0])]))
+    assert doubled["GAME_ID"].tolist() == ["early", "late"]
     assert board["TIPOFF"].iloc[0] == "2026-12-20T20:00:00+00:00"

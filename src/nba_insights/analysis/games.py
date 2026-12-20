@@ -75,8 +75,8 @@ def scoreboard(schedule: pd.DataFrame) -> pd.DataFrame:
         errors="coerce",
     )
     out["TIPOFF"] = tip.map(lambda t: t.isoformat() if pd.notna(t) else None)
-    order = out.assign(_tip=tip).sort_values(["GAME_DATE", "_tip"], kind="stable").index
-    return out.loc[order].reset_index(drop=True)
+    ordered = out.assign(_tip=tip.to_numpy()).sort_values(["GAME_DATE", "_tip"], kind="stable")
+    return ordered.drop(columns="_tip").reset_index(drop=True)
 
 
 def _minutes(value: object) -> float | None:
