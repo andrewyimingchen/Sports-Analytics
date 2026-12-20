@@ -13,7 +13,7 @@ from nba_insights.api.deps import (
 )
 from nba_insights.api.routers import players as players_router
 from nba_insights.api.routers import predictions as predictions_router
-from nba_insights.config import prediction_seasons
+from nba_insights.config import current_season, prediction_seasons
 from nba_insights.errors import UpstreamError
 from nba_insights.ml import GameOutcomeModel
 from nba_insights.ml.features import game_matchup_frame, team_form_features
@@ -787,6 +787,7 @@ def test_matchup_players_projects_each_sides_rotation(api_with_models, monkeypat
     assert body["away"]["home"] is False
     assert [p["player_id"] for p in body["away"]["players"]] == [4]
     assert "usual rotation" in body["note"]
+    assert body["stale"] is False and body["data_as_of"] is None  # fake client: no cache
     # each side's minutes-out input reaches its own players, and venue is per side
     assert sorted(seen) == [(0, 0.0), (1, 30.0), (1, 30.0)]
 
@@ -802,6 +803,23 @@ def test_matchup_players_projects_each_sides_rotation(api_with_models, monkeypat
         ).status_code
         == 404
     )
+
+
+def test_matchup_players_reports_a_stale_player_log(api_with_models, monkeypatch):
+    seen = []
+
+    class StaleCache:
+        def entry_info(self, key, ttl=None):
+            seen.append(key)
+            return {"fetched_at": "2026-12-10T08:00:00+00:00", "age_seconds": 8e5, "stale": True}
+
+    monkeypatch.setattr(FakeNBAClient, "cache", StaleCache(), raising=False)
+    monkeypatch.setattr(FakeNBAClient, "_season_ttl", lambda self, season: None, raising=False)
+    body = api_with_models.get(
+        "/predict/matchup-players", params={"home": "T1", "away": "T4"}
+    ).json()
+    assert body["stale"] is True and body["data_as_of"].startswith("2026-12-10")
+    assert seen == [f"game_finder/P/{current_season()}"]
 
 
 def test_season_prediction_tables(api, monkeypatch):

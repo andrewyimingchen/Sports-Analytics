@@ -19,7 +19,13 @@ from nba_insights.analysis import (
 from nba_insights.api import schemas
 from nba_insights.api.deps import Client, get_outcome_model
 from nba_insights.api.schemas import errors
-from nba_insights.api.shared import Degradations, finite_records, snapshot_for_day, today
+from nba_insights.api.shared import (
+    Degradations,
+    cache_freshness,
+    finite_records,
+    snapshot_for_day,
+    today,
+)
 from nba_insights.config import current_season, seasons_since
 from nba_insights.errors import EXPECTED_ERRORS, FAILURES, reason_for
 from nba_insights.ml.features import (
@@ -194,11 +200,7 @@ def tracking_surface(
             sort=sort,
             limit=limit,
         )
-        cache_info = (
-            client.cache.entry_info(key, ttl=client._season_ttl(selected))
-            if hasattr(client, "cache") and hasattr(client.cache, "entry_info")
-            else None
-        )
+        cache_info = cache_freshness(client, key, selected)
         source = {
             "status": "available" if not frame.empty else "empty",
             "endpoint": endpoint,

@@ -37,6 +37,7 @@ from nba_insights.api.deps import (
 from nba_insights.api.schemas import errors
 from nba_insights.api.security import protect_simulation, require_simulation_access
 from nba_insights.api.shared import (
+    cache_freshness,
     find_player,
     finite_records,
     prediction_context,
@@ -45,7 +46,7 @@ from nba_insights.api.shared import (
     today,
     validate_matchup,
 )
-from nba_insights.config import prediction_seasons
+from nba_insights.config import current_season, prediction_seasons
 from nba_insights.ingest import NBAClient
 from nba_insights.ml import blended_lineup_estimate, sim_summary, simulate_matchup
 from nba_insights.ml.features import (
@@ -620,7 +621,9 @@ def predict_matchup_players(
     """
     snapshot = snapshot_for_day(today(), client)
     validate_matchup(snapshot, home, away)
-    season_games = client.player_games()
+    season = current_season()
+    season_games = client.player_games(season)
+    freshness = cache_freshness(client, f"game_finder/P/{season}", season)
     sides = {}
     for side, team, opponent, missing in (
         ("home", home, away, home_missing_min),
@@ -654,6 +657,8 @@ def predict_matchup_players(
         **sides,
         "note": "Assumes each team's usual rotation (most minutes over its last five games); "
         "check injury news before tip-off.",
+        "data_as_of": freshness["fetched_at"] if freshness else None,
+        "stale": bool(freshness and freshness["stale"]),
     }
 
 

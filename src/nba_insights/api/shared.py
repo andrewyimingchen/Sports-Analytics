@@ -108,6 +108,18 @@ class Degradations:
             self.items.append({"section": name, "reason": reason})
 
 
+def cache_freshness(client: NBAClient, key: str, season: str) -> dict | None:
+    """fetched_at / age_seconds / stale for a season-scoped cache entry, if known.
+
+    ``stale`` is true when the entry is past its TTL, which after a failed
+    refresh means get_or_fetch served it as a fallback.
+    """
+    cache = getattr(client, "cache", None)
+    if cache is None or not hasattr(cache, "entry_info"):
+        return None
+    return cache.entry_info(key, ttl=client._season_ttl(season))
+
+
 def find_player(client: NBAClient, player_id: int) -> dict[str, Any]:
     match = client.find_player(player_id)
     if not match:

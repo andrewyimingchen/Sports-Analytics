@@ -377,6 +377,11 @@ class MatchupScorers(Schema):
     home: TeamScorers
     away: TeamScorers
     note: str
+    data_as_of: str | None = Field(description="When the player-game log was fetched.")
+    stale: bool = Field(
+        description="True when the player-game log is past its refresh age (a failed "
+        "refresh served the cached copy), so rotations may be out of date."
+    )
 
 
 class PlayerPointsProjection(Schema):

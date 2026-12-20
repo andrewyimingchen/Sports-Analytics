@@ -194,6 +194,7 @@ input:focus, select:focus { border-color: var(--orange); box-shadow: 0 0 0 3px r
 .scorer-row b { font: 500 18px var(--mono); color: var(--orange-2); }
 .scorer-range { color: var(--muted); font: 11px var(--mono); }
 .scorer-row small { grid-column: 1 / -1; color: var(--muted); font: 10px var(--mono); }
+.matchup-scorers .stale-note { color: var(--orange-2); }
 .comparison-actions { display: flex; flex-wrap: wrap; gap: 9px; }
 .comparison-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 18px; }
 .metric-board { overflow-x: auto; }
