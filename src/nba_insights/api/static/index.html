@@ -81,8 +81,26 @@
 
   <section id="page-pulse" class="page active">
     <div class="wrap data-shell">
-      <div class="app-head"><div><div class="eyebrow">League leaders and team form</div><h1 class="section-title">League pulse.</h1></div><div class="app-meta">Qualified leaders<br>Season-to-date form</div></div>
-      <div class="data-toolbar"><div><span>The clearest signals from player production and team efficiency.</span><div class="data-context" id="pulse-context"><span>Loading qualification and cutoff…</span></div></div><div class="select-wrap"><select id="pulse-season" aria-label="Season"><option>Loading season…</option></select></div></div>
+      <div class="pulse-head">
+        <svg class="pulse-court" aria-hidden="true" viewBox="0 0 520 220" fill="none" stroke="currentColor">
+          <g transform="matrix(.96 -.28 .68 .54 8 82)" stroke-width="2">
+            <path d="M0 0H400V376H0Z M24 0V112A190 190 0 0 0 376 112V0"/>
+            <path d="M136 0V152H264V0" fill="currentColor" fill-opacity=".12"/>
+            <circle cx="200" cy="152" r="48" stroke-dasharray="5 6"/>
+            <path d="M152 152a48 48 0 0 0 96 0M168 42a32 32 0 0 0 64 0M176 32h48"/>
+            <circle cx="200" cy="42" r="7" stroke-width="4"/>
+            <path d="M90 246Q70 118 200 42" stroke-dasharray="6 7"/>
+            <circle cx="90" cy="246" r="8" fill="currentColor"/>
+            <path d="M310 184l16 16m0-16-16 16M56 64l16 16m0-16L56 80" stroke-width="4"/>
+          </g>
+        </svg>
+        <div class="eyebrow">League leaders and team form</div>
+        <h1 class="section-title">League pulse<span>.</span></h1>
+        <div class="pulse-filters">
+          <div class="select-wrap"><select id="pulse-season" aria-label="Season"><option>Loading season…</option></select></div>
+          <div class="data-context" id="pulse-context"><span>Loading qualification and cutoff…</span></div>
+        </div>
+      </div>
       <div id="pulse-content"><div class="panel empty-state"><div class="loading">LOADING LEAGUE PULSE…</div></div></div>
     </div>
   </section>

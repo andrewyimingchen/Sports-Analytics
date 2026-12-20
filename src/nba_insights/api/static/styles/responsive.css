@@ -76,3 +76,14 @@
   .forecast-row > :nth-child(4), .forecast-row > :nth-child(7) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; } }
+
+@media (max-width: 960px) {
+  .pulse-court { height: 75%; width: 42%; }
+}
+@media (max-width: 640px) {
+  .pulse-head { padding: 28px 0 20px; }
+  .pulse-court { width: 48%; height: 65%; opacity: .36; mask-image: linear-gradient(90deg, transparent, black); }
+  .pulse-filters { gap: 12px; margin-top: 20px; }
+  #pulse-season { width: 99px; padding-left: 10px; font-size: 12px; }
+  #pulse-context { font-size: 10px; }
+}

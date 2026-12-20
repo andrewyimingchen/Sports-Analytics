@@ -19,7 +19,7 @@ async function loadPulse() {
     pulseLoaded = true;
     const cards = Object.entries(pulseData.leaders).map(([key,rows]) => {
       const stat = leaderStats[key];
-      return `<article class="leader-card"><div class="leader-title">${leaderLabels[key] || escapeHTML(key)}<span>TOP 5</span></div>${rows.map((row,index) => {
+      return `<article class="leader-card"><h2 class="leader-title">${leaderLabels[key] || escapeHTML(key)}<span>${rows.length ? `TOP ${rows.length}` : "No qualifiers"}</span></h2>${rows.map((row,index) => {
         const name=`${escapeHTML(row.PLAYER_NAME)}<small>${escapeHTML(row.TEAM_ABBREVIATION || "—")}</small>`;
         const player=row.PLAYER_ID!=null?`<button class="leader-name entity-link" data-player-id="${Number(row.PLAYER_ID)}" data-player-name="${escapeHTML(row.PLAYER_NAME)}">${name}</button>`:`<span class="leader-name">${name}</span>`;
         return `<div class="leader-row"><span class="leader-rank">0${index+1}</span>${player}<b class="leader-value">${stat.includes("RATING") && Number(row[stat]) > 0 ? "+" : ""}${fmt(row[stat])}</b></div>`;
@@ -33,10 +33,28 @@ async function loadPulse() {
     }).join("");
     const landscapeTeams=teams.filter(team=>team.form_ortg!=null&&team.form_drtg!=null),minO=Math.min(...landscapeTeams.map(team=>Number(team.form_ortg))),maxO=Math.max(...landscapeTeams.map(team=>Number(team.form_ortg))),minD=Math.min(...landscapeTeams.map(team=>Number(team.form_drtg))),maxD=Math.max(...landscapeTeams.map(team=>Number(team.form_drtg)));
     const landscape=landscapeTeams.length?`<section class="form-board"><div class="form-board-head"><h2>League landscape</h2><span>OFFENSE → · DEFENSE BETTER ↑</span></div><svg class="shot-court" style="min-height:420px" viewBox="0 0 700 400" role="img" aria-label="Team offense versus defense"><line x1="350" y1="20" x2="350" y2="375" stroke="#343c46"/><line x1="25" y1="200" x2="675" y2="200" stroke="#343c46"/>${landscapeTeams.map(team=>{const x=40+(Number(team.form_ortg)-minO)/(maxO-minO||1)*620,y=30+(Number(team.form_drtg)-minD)/(maxD-minD||1)*340;return `<g><circle cx="${x}" cy="${y}" r="11" fill="#ff5c35"/><text x="${x}" y="${y-15}" text-anchor="middle" fill="#f4f1ea" font-size="10">${escapeHTML(team.team)}</text></g>`;}).join("")}</svg></section>`:"";
-    const slate=(pulseData.next_slate||[]).length?`<section class="form-board"><div class="form-board-head"><h2>Next games</h2><span>OPEN A GAME TO COMPARE THE TEAMS</span></div><div class="leader-grid">${pulseData.next_slate.map(game=>`<button class="leader-card slate-card" data-away="${escapeHTML(game.away)}" data-home="${escapeHTML(game.home)}"><b class="leader-value">${escapeHTML(game.away)} @ ${escapeHTML(game.home)}</b><p>${escapeHTML(game.away)} ${fmt((1-Number(game.home_win_prob))*100,0)}% · ${escapeHTML(game.home)} ${fmt(Number(game.home_win_prob)*100,0)}% · ${new Date(game.tipoff).toLocaleString()}</p></button>`).join("")}</div></section>`:"";
+    const games = pulseData.next_slate || [];
+    const slate = games.length ? `
+      <section class="pulse-slate">
+        <h2>Next games <small>Projected win chances</small></h2>
+        <div class="game-strip" tabindex="0" role="region" aria-label="Upcoming matchups and projected win probabilities">
+          ${games.map(game => {
+            const away = escapeHTML(game.away), home = escapeHTML(game.home);
+            const homePct = Math.round(Number(game.home_win_prob) * 100);
+            const tip = new Date(game.tipoff).toLocaleString(undefined, {
+              month:"short", day:"numeric", hour:"numeric", minute:"2-digit",
+            });
+            return `<button class="slate-card" data-away="${away}" data-home="${home}">
+              <span>${tip}</span>
+              <b>${away} <small>@</small> ${home}</b>
+              <span>${100-homePct}% <i style="--away:${100-homePct}%"></i> ${homePct}%</span>
+            </button>`;
+          }).join("")}
+        </div>
+      </section>` : "";
     const cutoff=teams.map(team=>team.last_game_date).filter(Boolean).sort().at(-1);
     const cutoffLabel=cutoff?new Date(cutoff).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"date unavailable";
-    $("pulse-context").innerHTML=`<span><b>${escapeHTML(pulseData.season)}</b> season</span><span><b>${escapeHTML(pulseData.minimum_games)}</b> games minimum</span><span>Team form through <b>${escapeHTML(cutoffLabel)}</b></span>`;
+    $("pulse-context").innerHTML=`<span><b>${escapeHTML(pulseData.minimum_games)}</b> games minimum</span><span>Team form through <b>${escapeHTML(cutoffLabel)}</b></span>`;
     $("pulse-content").innerHTML = `${degradedNotice(pulseData.degraded)}${slate}<div class="leader-grid">${cards}</div><section class="form-board"><div class="form-board-head"><h2>Team form index</h2><span>NET · WIN% · ELO</span></div><div class="team-form-list">${formRows}</div></section>${landscape}`;
   } catch (error) { $("pulse-content").innerHTML = `<div class="panel empty-state"><div><h2>League pulse unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="pulse">Retry league data</button></div></div>`; }
 }
