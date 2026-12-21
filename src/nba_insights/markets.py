@@ -47,6 +47,7 @@ from nba_insights.analysis.markets import (
     schedule_games,
     snapshot_key,
 )
+from nba_insights.analysis.points_record import points_record
 from nba_insights.analysis.slate_note import (
     NOTE_FOLDER,
     merge_note,
@@ -55,6 +56,7 @@ from nba_insights.analysis.slate_note import (
     render_note,
     slate_table,
 )
+from nba_insights.analysis.track_record import track_record as model_track_record
 from nba_insights.config import DRIFT_PATH, calendar_season
 from nba_insights.errors import EXPECTED_ERRORS, reason_for
 from nba_insights.ingest import NBAClient, serving_client
@@ -327,6 +329,35 @@ def load_drift(path: Path = DRIFT_PATH) -> dict | None:
     return report if isinstance(report, dict) else None
 
 
+def last_day_record(client: NBAClient, snapshots: pd.DataFrame) -> dict | None:
+    """The latest scored game day of the logged win and points calls, or None.
+
+    A failure here never stops the note: the section then says no record.
+    """
+    from nba_insights.ml.projections import projection_key  # ML import kept lazy, as above
+
+    season = calendar_season()
+    try:
+        schedule = client.schedule(season)
+    except EXPECTED_ERRORS as exc:
+        logger.warning("model record unavailable for the note: %s", reason_for(exc))
+        return None
+    wins = points = None
+    # each half on its own: a points-feed failure keeps the winners
+    try:
+        if not snapshots.empty:
+            wins = model_track_record(snapshots, schedule)["last_day"]
+    except EXPECTED_ERRORS as exc:
+        logger.warning("win record unavailable for the note: %s", reason_for(exc))
+    try:
+        log = client.cache.get(projection_key(season))
+        if log is not None and not log.empty:
+            points = points_record(log, client.player_games(season), schedule)["last_day"]
+    except EXPECTED_ERRORS as exc:
+        logger.warning("points record unavailable for the note: %s", reason_for(exc))
+    return {"wins": wins, "points": points}
+
+
 def write_note(
     client: NBAClient,
     vault: Path,
@@ -358,6 +389,7 @@ def write_note(
             dates[position + 1] if position is not None and position + 1 < len(dates) else None
         ),
         drift=load_drift() if drift is None else drift,
+        model_record=last_day_record(client, snapshots),
     )
     path = note_path(vault, date)
     existing = path.read_text(encoding="utf-8") if path.exists() else None

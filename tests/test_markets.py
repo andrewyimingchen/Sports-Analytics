@@ -476,3 +476,38 @@ def test_load_drift_reads_the_report_and_tolerates_missing_or_bad_files(tmp_path
     assert tracker.load_drift(path) is None  # not a report
     path.write_text('{"drift": {"status": "ok"}}')
     assert tracker.load_drift(path) == {"drift": {"status": "ok"}}
+
+
+def test_last_day_record_never_stops_the_note():
+    from nba_insights.errors import UpstreamError
+
+    class Offline:
+        cache = None
+
+        def schedule(self, season):
+            raise UpstreamError("stats.nba.com timed out")
+
+    snapshots = pd.DataFrame({"GAME_ID": ["g1"]})
+    assert tracker.last_day_record(Offline(), snapshots) is None
+
+
+def test_last_day_record_keeps_winners_when_the_points_feed_fails(monkeypatch):
+    from nba_insights.errors import UpstreamError
+
+    class Cache:
+        def get(self, key):
+            return pd.DataFrame({"GAME_ID": ["g1"]})  # a non-empty projection log
+
+    class PlayersDown:
+        cache = Cache()
+
+        def schedule(self, season):
+            return pd.DataFrame()
+
+        def player_games(self, season):
+            raise UpstreamError("player log timed out")
+
+    day = {"date": "2026-12-20", "games": 1, "correct": 1}
+    monkeypatch.setattr(tracker, "model_track_record", lambda snaps, sched: {"last_day": day})
+    record = tracker.last_day_record(PlayersDown(), pd.DataFrame({"GAME_ID": ["g1"]}))
+    assert record == {"wins": day, "points": None}

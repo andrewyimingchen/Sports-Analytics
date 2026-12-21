@@ -300,6 +300,52 @@ def _health_section(drift: dict | None, now: pd.Timestamp) -> list[str]:
     return lines
 
 
+def _record_section(record: dict | None, date: str) -> list[str]:
+    """How the model's logged pre-game calls did on the latest scored game day.
+
+    *record* holds ``wins`` (analysis.track_record ``last_day``) and
+    ``points`` (analysis.points_record ``last_day``); either may be None.
+    Shown on the note for that day ("This slate") or a later one ("Last game
+    day"); a day after *date* belongs to a later note, so it is left out.
+    """
+    wins = (record or {}).get("wins")
+    points = (record or {}).get("points")
+    days = [
+        day["date"] for day in (wins, points) if day and day.get("date") and day["date"] <= date
+    ]
+    if not days:
+        return ["No scored game day yet: the record fills in once logged picks have results."]
+    out = []
+    for day in sorted(set(days), reverse=True):
+        label = "This slate" if day == date else f"Last game day ({pd.Timestamp(day):%a %b %-d})"
+        out.append(f"**{label}**")
+        if wins and wins.get("date") == day and wins.get("games"):
+            misses = [
+                f"{game['away']} @ {game['home']}"
+                for game in wins.get("results", [])
+                if not game.get("correct")
+            ]
+            line = f"- Winners: picked {wins['correct']} of {wins['games']}"
+            if wins.get("log_loss") is not None:
+                line += f" (log loss {wins['log_loss']:.3f})"
+            out.append(line + (f"; missed {', '.join(misses)}." if misses else "."))
+        if points and points.get("date") == day and points.get("players"):
+            bias = points.get("bias")
+            lean = (
+                ""
+                if bias is None or abs(bias) < 1
+                else f"; projections ran {abs(bias):.1f} points {'high' if bias > 0 else 'low'}"
+            )
+            line = f"- Points: average miss {points['mae']:.1f} over {points['players']} players"
+            if points.get("baseline_mae") is not None:
+                line += f" (last-10 average: {points['baseline_mae']:.1f})"
+            if points.get("within_80") is not None:
+                line += f"; {points['within_80']:.0%} inside the 80% range"
+            out.append(f"{line}{lean}.")
+        out.append("")
+    return out[:-1]
+
+
 def render_note(
     date: str,
     slate: pd.DataFrame,
@@ -311,6 +357,7 @@ def render_note(
     previous: str | None = None,
     following: str | None = None,
     drift: dict | None = None,
+    model_record: dict | None = None,
 ) -> tuple[str, str]:
     """(frontmatter, generated block) for one game day's note.
 
@@ -318,6 +365,7 @@ def render_note(
     output for the report that applied to *date* (*report_at*, naive ET),
     or empty. *previous* / *following* are adjacent game dates for links.
     *drift* is the pipeline's drift report (``drift.json``), if any.
+    *model_record* is the latest scored game day (see :func:`_record_section`).
     """
     final = bool(len(slate)) and slate["HOME_WIN"].notna().all()
     earned, record = track_record(scorecard)
@@ -372,6 +420,10 @@ def render_note(
             if not players.empty
             else ["No injury report logged for this day."]
         ),
+        "",
+        "## Model record",
+        "",
+        *_record_section(model_record, date),
         "",
         "## Model health",
         "",
