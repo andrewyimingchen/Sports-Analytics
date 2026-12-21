@@ -210,3 +210,85 @@ def test_schedule_refetches_entry_cached_mid_game(tmp_path, monkeypatch):
     assert client.schedule(season)["gameStatus"].tolist() == [3]
     assert client.schedule(season)["gameStatus"].tolist() == [3]
     assert len(calls) == 1
+
+
+def test_game_log_is_due_once_games_end_after_its_fetch():
+    from nba_insights.ingest.client import game_log_results_due
+
+    schedule = schedule_frame([3, 3])  # tips 2026-11-22 00:00Z and 2026-11-23 00:30Z
+    # fetched at 20:09 ET on Nov 22 while the 19:30 ET game was live
+    fetched = datetime(2026, 11, 23, 1, 9, tzinfo=UTC)
+    morning = datetime(2026, 11, 23, 11, 0, tzinfo=UTC)
+    # between the expected end (03:30) and the late end (04:30): due at the end
+    assert game_log_results_due(schedule, fetched, datetime(2026, 11, 23, 3, 45, tzinfo=UTC)) == (
+        datetime(2026, 11, 23, 3, 30, tzinfo=UTC)
+    )
+    # by morning one refetch after the late end covers both
+    assert game_log_results_due(schedule, fetched, morning) == datetime(
+        2026, 11, 23, 4, 30, tzinfo=UTC
+    )
+    # before the game could have ended, the fetch is still good
+    assert game_log_results_due(schedule, fetched, datetime(2026, 11, 23, 2, tzinfo=UTC)) is None
+    # fetched after every game's late end: nothing due
+    assert game_log_results_due(schedule, morning, morning) is None
+    # fetched just after the expected end (a double-overtime game still live):
+    # the late end (tip + 4 h) asks once more
+    after_end = datetime(2026, 11, 23, 3, 35, tzinfo=UTC)
+    assert game_log_results_due(schedule, after_end, morning) == datetime(
+        2026, 11, 23, 4, 30, tzinfo=UTC
+    )
+
+
+def test_game_log_drops_games_still_in_progress():
+    from nba_insights.ingest.client import finished_games_only
+
+    log = pd.DataFrame(
+        {"GAME_ID": ["1", "1", "2", "2"], "WL": ["W", "L", None, None], "PTS": [110, 100, 40, 38]}
+    )
+    assert finished_games_only(log)["GAME_ID"].tolist() == ["1", "1"]
+    assert finished_games_only(pd.DataFrame({"GAME_ID": ["1"]}))["GAME_ID"].tolist() == ["1"]
+
+
+def test_game_log_cached_mid_game_is_refetched_and_filtered(tmp_path, monkeypatch):
+    from nba_insights.config import calendar_season
+    from nba_insights.store import Cache
+
+    fetch_time = [datetime.now(UTC) - pd.Timedelta(hours=5)]
+    cache = Cache(tmp_path / "cache.sqlite3", now=lambda: fetch_time[0])
+    client = NBAClient(cache=cache)
+    season = calendar_season()
+    tip = (fetch_time[0] - pd.Timedelta(minutes=30)).isoformat()
+    cache.put(f"schedule/{season}", pd.DataFrame({"gameStatus": [2], "gameDateTimeUTC": [tip]}))
+    # cached 30 minutes after tip: the game is in the log with partial rows
+    cache.put(f"game_finder/T/{season}", pd.DataFrame({"GAME_ID": ["g", "g"], "WL": [None, None]}))
+    final = pd.DataFrame({"GAME_ID": ["g", "g"], "WL": ["W", "L"]})
+    calls = []
+    monkeypatch.setattr(client, "_call", lambda fetch, key="": calls.append(key) or final)
+    fetch_time[0] = datetime.now(UTC)
+    assert client.team_games(season)["WL"].tolist() == ["W", "L"]
+    assert client.team_games(season)["WL"].tolist() == ["W", "L"]
+    assert calls == [f"game_finder/T/{season}"]  # once, then fresh
+
+
+def test_game_log_in_progress_rows_never_reach_callers(tmp_path):
+    from nba_insights.config import calendar_season
+    from nba_insights.store import Cache
+
+    cache = Cache(tmp_path / "cache.sqlite3")
+    client = NBAClient(cache=cache)
+    season = calendar_season()
+    cache.put(
+        f"game_finder/P/{season}",
+        pd.DataFrame({"GAME_ID": ["a", "b"], "WL": ["W", None], "PTS": [20, 5]}),
+    )
+    assert client.player_games(season)["GAME_ID"].tolist() == ["a"]
+
+
+def test_cache_fetched_at_reads_only_the_timestamp(tmp_path):
+    from nba_insights.store import Cache
+
+    when = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+    cache = Cache(tmp_path / "cache.sqlite3", now=lambda: when)
+    assert cache.fetched_at("k") is None
+    cache.put("k", pd.DataFrame({"a": [1]}))
+    assert cache.fetched_at("k") == when

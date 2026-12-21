@@ -203,6 +203,18 @@ class Cache:
             "rows": int(len(frame)),
         }
 
+    def fetched_at(self, key: str) -> datetime | None:
+        """When *key*'s entry was fetched, without reading its payload.
+
+        Legacy (pre-parquet) entries report None: callers fall back to the TTL.
+        """
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT fetched_at FROM cache_entries WHERE key = ?",
+                (f"{_FORMAT_VERSION}:{key}",),
+            ).fetchone()
+        return None if row is None else datetime.fromisoformat(row[0])
+
     def accessed_keys(self) -> list[str]:
         """Keys requested through :meth:`get_or_fetch` by this instance, sorted."""
         return sorted(self._accessed)
