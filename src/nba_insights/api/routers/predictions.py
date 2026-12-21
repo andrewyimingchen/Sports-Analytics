@@ -615,7 +615,14 @@ def predict_matchup_players(
     # one worker). Freshness and staleness above are still read every call;
     # without fetch times (no cache metadata) nothing is reused.
     fetched = tuple(info["fetched_at"] for info in sources)
-    memo_key = (home, away, top, home_missing_min, away_missing_min, day, fetched, id(model))
+    # the opponents' form as used: the snapshot also rests on prior-season
+    # seeding, which the two timestamps don't cover
+    form = tuple(
+        float(snapshot.loc[team, column])
+        for team in (home, away)
+        for column in ("form_net", "form_drtg", "form_pace")
+    )
+    memo_key = (home, away, top, home_missing_min, away_missing_min, day, fetched, form, id(model))
     unchanged = before == [info and info["fetched_at"] for info in after]
     reusable = len(fetched) == 2 and unchanged
     # the entry keeps its model: reused only for that very object, so a reloaded
