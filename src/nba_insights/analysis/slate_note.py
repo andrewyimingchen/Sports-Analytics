@@ -336,11 +336,12 @@ def _record_section(record: dict | None, date: str) -> list[str]:
                 if bias is None or abs(bias) < 1
                 else f"; projections ran {abs(bias):.1f} points {'high' if bias > 0 else 'low'}"
             )
-            out.append(
-                f"- Points: average miss {points['mae']:.1f} over {points['players']} players "
-                f"(last-10 average: {points['baseline_mae']:.1f}); "
-                f"{points['within_80']:.0%} inside the 80% range{lean}."
-            )
+            line = f"- Points: average miss {points['mae']:.1f} over {points['players']} players"
+            if points.get("baseline_mae") is not None:
+                line += f" (last-10 average: {points['baseline_mae']:.1f})"
+            if points.get("within_80") is not None:
+                line += f"; {points['within_80']:.0%} inside the 80% range"
+            out.append(f"{line}{lean}.")
         out.append("")
     return out[:-1]
 

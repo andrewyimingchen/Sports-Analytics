@@ -274,3 +274,9 @@ def test_notes_due_follows_checkpoints_and_finalizes_previous_day(tmp_path):
     assert tracker.notes_due(tmp_path, final, morning) == ["2026-11-20"]
     write(tmp_path, "2026-11-20", final="true")
     assert tracker.notes_due(tmp_path, final, morning) == []
+
+
+def test_note_record_skips_missing_optional_point_metrics():
+    thin = {**POINTS_DAY, "baseline_mae": None, "within_80": None, "bias": None}
+    _, block = render(record={"wins": None, "points": thin})
+    assert "- Points: average miss 5.0 over 40 players." in block

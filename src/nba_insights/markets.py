@@ -339,16 +339,22 @@ def last_day_record(client: NBAClient, snapshots: pd.DataFrame) -> dict | None:
     season = calendar_season()
     try:
         schedule = client.schedule(season)
-        wins = model_track_record(snapshots, schedule)["last_day"] if not snapshots.empty else None
-        log = client.cache.get(projection_key(season))
-        points = (
-            points_record(log, client.player_games(season), schedule)["last_day"]
-            if log is not None and not log.empty
-            else None
-        )
     except EXPECTED_ERRORS as exc:
         logger.warning("model record unavailable for the note: %s", reason_for(exc))
         return None
+    wins = points = None
+    # each half on its own: a points-feed failure keeps the winners
+    try:
+        if not snapshots.empty:
+            wins = model_track_record(snapshots, schedule)["last_day"]
+    except EXPECTED_ERRORS as exc:
+        logger.warning("win record unavailable for the note: %s", reason_for(exc))
+    try:
+        log = client.cache.get(projection_key(season))
+        if log is not None and not log.empty:
+            points = points_record(log, client.player_games(season), schedule)["last_day"]
+    except EXPECTED_ERRORS as exc:
+        logger.warning("points record unavailable for the note: %s", reason_for(exc))
     return {"wins": wins, "points": points}
 
 
