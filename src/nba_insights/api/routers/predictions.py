@@ -603,7 +603,7 @@ def predict_matchup_players(
     # projections read the player log and (via the snapshot) the team log;
     # their fetch times are read before and after, so a refresh in between
     # (another process, or this read refetching) is never memoized
-    before = [cache_freshness(client, key, season) for key in keys]
+    before = [_log_version(client, key) for key in keys]
     snapshot = snapshot_for_day(day, client)
     validate_matchup(snapshot, home, away)
     season_games = client.player_games(season)
@@ -616,7 +616,7 @@ def predict_matchup_players(
     # without fetch times (no cache metadata) nothing is reused.
     fetched = tuple(info["fetched_at"] for info in sources)
     memo_key = (home, away, top, home_missing_min, away_missing_min, day, fetched, id(model))
-    unchanged = [b and b["fetched_at"] for b in before] == [a and a["fetched_at"] for a in after]
+    unchanged = before == [info and info["fetched_at"] for info in after]
     reusable = len(fetched) == 2 and unchanged
     # the entry keeps its model: reused only for that very object, so a reloaded
     # model can never pick up projections through a recycled id()
@@ -638,6 +638,13 @@ def predict_matchup_players(
         "data_as_of": min((info["fetched_at"] for info in sources), default=None),
         "stale": any(info["stale"] for info in sources),
     }
+
+
+def _log_version(client: Client, key: str) -> str | None:
+    """A cached log's fetch time (ISO, as cache_freshness gives it) without decoding it."""
+    fetched_at = getattr(getattr(client, "cache", None), "fetched_at", None)
+    stamp = fetched_at(key) if callable(fetched_at) else None
+    return None if stamp is None else stamp.isoformat()
 
 
 _ROTATION_MEMO: dict[tuple, tuple[Any, dict]] = {}

@@ -831,9 +831,7 @@ def test_matchup_players_reports_a_stale_player_log(api_with_models, monkeypatch
         "/predict/matchup-players", params={"home": "T1", "away": "T4"}
     ).json()
     assert body["stale"] is True and body["data_as_of"].startswith("2026-12-10")
-    # both logs' fetch times, read before and after the data (see the memo)
-    keys = [f"game_finder/P/{current_season()}", f"game_finder/T/{current_season()}"]
-    assert seen == keys + keys
+    assert seen == [f"game_finder/P/{current_season()}", f"game_finder/T/{current_season()}"]
 
 
 def test_track_record_without_a_snapshot_log(api, monkeypatch):
@@ -1629,6 +1627,11 @@ def test_matchup_players_reuse_projections_until_the_data_changes(api_with_model
         return {"fetched_at": stamp, "age_seconds": 0.0, "stale": stale}
 
     monkeypatch.setattr(predictions, "cache_freshness", freshness)
+    monkeypatch.setattr(
+        predictions,
+        "_log_version",
+        lambda client, key: freshness(client, key, key.rsplit("/", 1)[1])["fetched_at"],
+    )
     monkeypatch.setattr(predictions, "_ROTATION_MEMO", {})
     model = FakePointsModel()  # one loaded model per process, as get_points_model serves
     app.dependency_overrides[get_points_model] = lambda: model
@@ -1652,19 +1655,17 @@ def test_matchup_players_reuse_projections_until_the_data_changes(api_with_model
     fetched["game_finder/P/2026-27"] = "2026-12-21T18:00:00+00:00"
     api_with_models.get("/predict/matchup-players", params=params)
     assert len(calls) == 3
+
     # a log refreshed while this request read it: computed, but not memoized
-    reads = iter(["2026-12-21T19:00:00+00:00", "2026-12-21T19:05:00+00:00"])
+    def moving(client, key):
+        if key.startswith("game_finder/P/") and not fetched.get("moved"):
+            fetched["moved"] = True  # the version read before the data is the old one
+            old = fetched["game_finder/P/2026-27"]
+            fetched["game_finder/P/2026-27"] = "2026-12-21T19:05:00+00:00"
+            return old
+        return freshness(client, key, key.rsplit("/", 1)[1])["fetched_at"]
 
-    def moving(client, key, season):
-        if key.startswith("game_finder/P/"):
-            return {
-                "fetched_at": next(reads, "2026-12-21T19:05:00+00:00"),
-                "age_seconds": 0.0,
-                "stale": False,
-            }
-        return freshness(client, key, season)
-
-    monkeypatch.setattr(predictions, "cache_freshness", moving)
+    monkeypatch.setattr(predictions, "_log_version", moving)
     api_with_models.get("/predict/matchup-players", params=params)
     api_with_models.get("/predict/matchup-players", params=params)
     assert len(calls) == 5  # the first read moved: both computed, the second memoized
@@ -1674,3 +1675,17 @@ def test_matchup_players_reuse_projections_until_the_data_changes(api_with_model
     app.dependency_overrides[get_points_model] = FakePointsModel
     api_with_models.get("/predict/matchup-players", params=params)
     assert len(calls) == 6
+
+
+def test_log_version_reads_only_the_timestamp(tmp_path):
+    from nba_insights.api.routers.predictions import _log_version
+    from nba_insights.store.cache import Cache
+
+    class Client:
+        cache = Cache(tmp_path / "cache.db")
+
+    Client.cache.put("game_finder/P/2026-27", pd.DataFrame({"A": [1]}))
+    stamp = _log_version(Client(), "game_finder/P/2026-27")
+    assert stamp == Client.cache.entry_info("game_finder/P/2026-27")["fetched_at"]
+    assert _log_version(Client(), "missing") is None
+    assert _log_version(object(), "game_finder/P/2026-27") is None
