@@ -911,6 +911,11 @@ TONIGHT_GAMES = [
         "away_rest_days": 2.0,
         "home_b2b": True,
         "away_b2b": False,
+        "why": [
+            {"key": "rest", "label": "Rest", "points": -6.2, "favors": "T1"},
+            {"key": "home", "label": "Home court", "points": 5.4, "favors": "T2"},
+            {"key": "form", "label": "Form", "points": -9.2, "favors": "T1"},
+        ],
     },
     {
         "away": "T3",
@@ -947,14 +952,77 @@ def test_tonight_is_the_default_screen(page, base_url):
         "document.querySelector('.tonight-card .tonight-scorers li')?.innerText.includes('Hooper')"
     )
     assert "26.4" in first.locator(".tonight-scorers").inner_text()
-    last = page.locator("#tonight-last")
-    last.wait_for()
-    assert "picked 1 of 2 winners" in " ".join(last.inner_text().split())
+    chips = first.locator(".why-chip")
+    assert chips.count() == 3
+    assert chips.first.text_content() == "Rest T1 +6"
+    assert "why-home" in chips.nth(1).get_attribute("class")
+    # the clock is past the slate's first tip: last night's recap sits below, folded
+    recap = page.locator("#tonight-recap-bottom details.tonight-recap")
+    recap.wait_for()
+    assert "1 of 2 picks right" in recap.locator("summary").text_content()
+    assert page.locator("#tonight-recap-top").is_hidden()
+    recap.locator("summary").click()
+    assert "T1 110–99 T2" in recap.inner_text()
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
 
     first.locator(".tonight-open").click()
     page.wait_for_function("document.querySelector('#page-matchup').classList.contains('active')")
     assert page.input_value("#away") == "T1" and page.input_value("#home") == "T2"
+
+
+def test_tonight_leads_with_last_nights_recap_in_the_morning(page, base_url):
+    # 9:00 AM Eastern on slate day, before the 3:00 PM first tip
+    page.clock.set_fixed_time("2026-12-20T14:00:00Z")
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    page.context.route(
+        "**/league/track-record?*",
+        lambda route: route.fulfill(json=_track_record("2026-12-19T23:45:00Z")),
+    )
+    points = _points_record()
+    points["last_day"]["date"] = "2026-12-19"
+    for player, (team, opponent) in zip(
+        points["last_day"]["results"], [("T1", "T2"), ("T2", "T1")], strict=True
+    ):
+        player.update(team=team, opponent=opponent)
+    page.context.route("**/league/points-record?*", lambda route: route.fulfill(json=points))
+    page.goto(base_url)
+    recap = page.locator("#tonight-recap-top section.tonight-recap")
+    recap.wait_for()
+    text = " ".join(recap.inner_text().split())
+    assert "LAST NIGHT" in text.upper() and "Picked 1 of 2 winners" in text
+    assert "points off by 7.0 per player" in text
+    # the game's headline scorer (highest projection) and the biggest surprise
+    assert "Tatum 38 proj 26" in text
+    assert "Biggest surprises: Tatum 38 (proj 26)" in text
+    assert page.locator(".recap-games .miss .recap-mark").text_content() == "✗"
+    # it comes before the slate
+    assert page.evaluate(
+        "document.querySelector('#tonight-recap-top').compareDocumentPosition("
+        "document.querySelector('.tonight-grid')) & Node.DOCUMENT_POSITION_FOLLOWING"
+    )
+
+
+def test_tonight_flips_finished_games_to_finals(page, base_url):
+    page.clock.set_fixed_time("2026-12-21T03:00:00Z")  # 10 PM Eastern, slate night
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    record = _track_record("2026-12-20T19:45:00Z")
+    record["last_day"]["date"] = "2026-12-20"
+    record["last_day"]["results"] = record["last_day"]["results"][:1]
+    record["last_day"].update(games=1, correct=1)
+    page.context.route("**/league/track-record?*", lambda route: route.fulfill(json=record))
+    page.goto(base_url)
+    final = page.locator(".tonight-card.is-final .tonight-tip.final")
+    final.wait_for()
+    assert final.text_content() == "Final · T1 110–99 T2 · pick ✓"
+    assert page.locator(".tonight-card.is-final").count() == 1
+    # tonight's own results read "so far", open below the slate
+    recap = page.locator("#tonight-recap-bottom section.tonight-recap")
+    recap.wait_for()
+    assert "TONIGHT SO FAR" in recap.locator("h2").inner_text().upper()
 
 
 def test_tonight_says_when_team_data_is_stale_or_missing(page, base_url):

@@ -110,3 +110,53 @@ class GameOutcomeModel:
 
 def _contribution_rank(row: dict) -> float:
     return float(f"{abs(row['log_odds_contribution']):.12g}")
+
+
+# Plain-language groups for the Tonight cards: correlated form features are
+# summed (their separate coefficients offset each other), and the intercept
+# (the log-odds of an average matchup) is the model's home-court edge.
+WHY_GROUPS = {
+    "model_intercept": ("home", "Home court"),
+    "elo_diff": ("strength", "Strength"),
+    "rest_diff": ("rest", "Rest"),
+    "b2b_diff": ("rest", "Rest"),
+    "three_in_four_diff": ("rest", "Rest"),
+    "missing_min_diff": ("rest", "Rest"),
+}
+WHY_MIN_POINTS = 1.0  # chips smaller than this many percentage points are left out
+
+
+def why_chips(contributions: list[dict], home: str, away: str) -> list[dict]:
+    """Group :meth:`GameOutcomeModel.explain` rows into percentage-point chips.
+
+    Each group's share of the win chance's distance from 50% is its share of
+    the log-odds (integrated gradients from an even game), so the chips of a
+    game, small ones included, add up exactly to ``p - 0.5``. ``points`` is
+    positive when the group favors the home team; ``favors`` names that team.
+    Largest first; groups under :data:`WHY_MIN_POINTS` are dropped.
+    """
+    totals: dict[str, float] = {}
+    labels: dict[str, str] = {}
+    for row in contributions:
+        key, label = WHY_GROUPS.get(row["feature"], ("form", "Form"))
+        totals[key] = totals.get(key, 0.0) + float(row["log_odds_contribution"])
+        labels[key] = label
+    logit = sum(totals.values())
+    shift = 1 / (1 + np.exp(-logit)) - 0.5
+    # an even game: the sigmoid's slope at 0 is the limit of shift / logit
+    scale = shift / logit if abs(logit) > 1e-9 else 0.25
+    points = {key: round(100 * value * scale, 1) for key, value in totals.items()}
+    shown = sorted(
+        (key for key in points if abs(points[key]) >= WHY_MIN_POINTS),
+        key=lambda key: abs(points[key]),
+        reverse=True,
+    )
+    return [
+        {
+            "key": key,
+            "label": labels[key],
+            "points": points[key],
+            "favors": home if totals[key] > 0 else away,
+        }
+        for key in shown
+    ]

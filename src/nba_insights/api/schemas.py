@@ -232,11 +232,26 @@ class PointsRecord(Schema):
     note: str
 
 
+class WhyChip(Schema):
+    key: str = Field(description="home, form, strength or rest.")
+    label: str
+    points: float = Field(
+        description="Percentage points of the home win chance from this group "
+        "(positive favors home); a game's chips, small ones included, sum to p - 50."
+    )
+    favors: str
+
+
 class TonightGame(SlateGame):
     home_rest_days: float | None
     away_rest_days: float | None
     home_b2b: bool
     away_b2b: bool
+    why: list[WhyChip] = Field(
+        default_factory=list,
+        description="Why the model leans the way it does, largest first; chips under 1 point "
+        "left out.",
+    )
 
 
 class Tonight(Schema):
