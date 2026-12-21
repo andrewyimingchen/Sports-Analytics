@@ -1,7 +1,7 @@
 // Game Center: schedule, scores, box scores, and game stories.
 import { $, api, escapeHTML, fmt } from "../core.js";
 import { dataTable } from "../render.js";
-import { loadMeta } from "../meta.js";
+import { currentMeta, loadMeta } from "../meta.js";
 import { registerPage, registerRetry } from "../router.js";
 import {
   advancedBoxDumbbellPlot,
@@ -10,22 +10,111 @@ import {
 } from "../visualizations.js";
 
 let gameData = null;
+// Optional overlays, current season only: the next slate's win chances
+// (/league/tonight) and every logged pick's result (/league/track-record).
+let slateOdds = new Map();
+let oddsStaleSince = null;
+let picks = new Map();
+let gamesRequest = 0;
+
+const dayLabel = date => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+const tipTime = game => game.TIPOFF ? new Date(game.TIPOFF).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : escapeHTML(game.STATUS_TEXT || game.STATUS);
+
+// Days follow the viewer's local date of each tip-off, like the times shown
+// (a late Eastern game can fall on the next local day); GAME_DATE otherwise.
+const localDate = game => game.TIPOFF ? new Date(game.TIPOFF).toLocaleDateString("en-CA") : String(game.GAME_DATE);
+function groupByDay(rows) {
+  const days = new Map();
+  rows.forEach(game => days.set(localDate(game), [...(days.get(localDate(game)) || []), game]));
+  return [...days.entries()];
+}
+
+function pickHTML(home, away, homeProb, correct) {
+  const homePick = homeProb >= 0.5;
+  const pct = Math.round((homePick ? homeProb : 1 - homeProb) * 100);
+  const team = escapeHTML(homePick ? home : away);
+  if (correct == null) return `<span class="game-pick">${team} ${pct}%</span>`;
+  return `<span class="game-pick ${correct ? "hit" : "miss"}"><span aria-hidden="true">${correct ? "✓" : "✗"}</span><span class="visually-hidden">${correct ? "Model right:" : "Model wrong:"}</span> ${team} ${pct}%</span>`;
+}
+
+function upcomingRow(game) {
+  const odds = slateOdds.get(`${game.AWAY}@${game.HOME}`);
+  // a cached schedule can still call a game in progress "scheduled"
+  const started = game.STATUS === "Live" || (game.TIPOFF && new Date(game.TIPOFF) <= new Date());
+  return `<button type="button" class="game-row upcoming" data-game-id="${escapeHTML(game.GAME_ID)}">
+    <span class="game-time">${started ? `<b class="game-live">${game.STATUS === "Live" ? "Live" : "Started"}</b>` : tipTime(game)}</span>
+    <span class="game-teams"><b>${escapeHTML(game.AWAY)}</b> @ <b>${escapeHTML(game.HOME)}</b></span>
+    ${odds ? pickHTML(game.HOME, game.AWAY, odds.home_win_prob) : '<span class="game-pick muted">—</span>'}
+    <span class="game-extra"></span>
+  </button>`;
+}
+
+function finalRow(game) {
+  const pick = picks.get(String(game.GAME_ID));
+  const side = (team, pts) => `<span class="${game.WINNER === team ? "won" : ""}">${escapeHTML(team)} <b>${escapeHTML(pts)}</b></span>`;
+  return `<button type="button" class="game-row final" data-game-id="${escapeHTML(game.GAME_ID)}">
+    <span class="game-time">Final</span>
+    <span class="game-teams game-score">${side(game.AWAY, game.AWAY_PTS)}<i aria-hidden="true">·</i>${side(game.HOME, game.HOME_PTS)}</span>
+    ${pick ? pickHTML(game.HOME, game.AWAY, pick.home_win_prob, pick.correct) : '<span class="game-pick muted">—</span>'}
+    <span class="game-extra">${escapeHTML(game.TOP_SCORER || "Box score →")}</span>
+  </button>`;
+}
+
+function section(title, rows, rowHTML, note = "") {
+  if (!rows.length) return "";
+  const days = groupByDay(rows).map(([date, games]) => `<div class="game-day"><h3>${escapeHTML(dayLabel(date))}</h3>${games.map(rowHTML).join("")}</div>`).join("");
+  return `<section class="game-section"><h2 class="game-section-title">${title} <small>${rows.length} games</small></h2>${days}${note}</section>`;
+}
+
 function renderGames(team = "") {
   const games = (gameData?.games || []).filter(game => !team || game.HOME === team || game.AWAY === team);
-  const upcoming = games.filter(game => ["Scheduled","Live"].includes(game.STATUS)).slice(0,20);
-  const finals = games.filter(game => game.STATUS === "Final").reverse().slice(0,40);
-  const section = (title, rows) => rows.length ? `<section class="game-section"><div class="game-section-title">${title} · ${rows.length}</div>${rows.map(game => `<button type="button" class="game-row" data-game-id="${escapeHTML(game.GAME_ID)}"><span>${escapeHTML(game.GAME_DATE)}</span><b>${escapeHTML(game.AWAY)} @ ${escapeHTML(game.HOME)}</b><span>${game.STATUS === "Final" ? `${escapeHTML(game.AWAY_PTS)}–${escapeHTML(game.HOME_PTS)}` : escapeHTML(game.STATUS_TEXT || game.STATUS)}</span><span>${escapeHTML(game.WINNER || "—")}</span><span>${escapeHTML(game.TOP_SCORER || "View details →")}</span></button>`).join("")}</section>` : "";
-  $("games-output").innerHTML = section("Upcoming", upcoming) + section("Final scores", finals) || '<div class="panel empty-state"><div><h2>No games found</h2><p>Try a different team filter.</p></div></div>';
+  const upcoming = games.filter(game => ["Scheduled", "Live"].includes(game.STATUS)).slice(0, 20);
+  const finals = games.filter(game => game.STATUS === "Final").reverse().slice(0, 40);
+  const staleOdds = slateOdds.size && oddsStaleSince
+    ? `<p class="game-note stale-note">Team data is from ${escapeHTML(oddsStaleSince)}: the latest refresh failed, so these win chances may be out of date.</p>`
+    : "";
+  const upcomingNote = slateOdds.size ? `${staleOdds}<p class="game-note">Pre-game win chances for the next slate only, from team form, rest and home court.</p>` : "";
+  const finalNote = picks.size ? '<p class="game-note">✓ / ✗: the model\'s last pre-game pick, logged before tip-off. "—": no pick counted (none logged within 36 hours of tip-off).</p>' : "";
+  $("games-output").innerHTML = section("Upcoming", upcoming, upcomingRow, upcomingNote) + section("Final scores", finals, finalRow, finalNote)
+    || '<div class="panel empty-state"><div><h2>No games found</h2><p>Try a different team filter.</p></div></div>';
 }
+
+async function loadOverlays(request, season) {
+  const current = season === currentMeta()?.current_season;
+  if (!current) return;
+  const [tonight, record] = await Promise.all([
+    api("/league/tonight").catch(() => null),
+    api(`/league/track-record?season=${encodeURIComponent(season)}&include_games=true`).catch(() => null),
+  ]);
+  if (request !== gamesRequest) return;
+  slateOdds = new Map((tonight?.games || []).map(game => [`${game.away}@${game.home}`, game]));
+  oddsStaleSince = tonight?.stale && tonight.data_as_of
+    ? new Date(tonight.data_as_of).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+    : null;
+  picks = new Map((record?.games || []).map(pick => [String(pick.game_id), pick]));
+  renderGames($("games-team").value);
+}
+
 async function loadGames() {
   if (gameData) return;
+  const request = ++gamesRequest;
+  slateOdds = new Map();
+  oddsStaleSince = null;
+  picks = new Map();
   try {
     await loadMeta();
-    gameData = await api(`/games?season=${encodeURIComponent($("games-season").value)}`);
+    const season = $("games-season").value;
+    const data = await api(`/games?season=${encodeURIComponent(season)}`);
+    if (request !== gamesRequest) return;
+    gameData = data;
     const teams = [...new Set(gameData.games.flatMap(game => [game.HOME, game.AWAY]))].filter(Boolean).sort();
     $("games-team").innerHTML = '<option value="">All teams</option>' + teams.map(team => `<option>${escapeHTML(team)}</option>`).join("");
     renderGames();
-  } catch (error) { $("games-output").innerHTML = `<div class="panel empty-state"><div><h2>Game Center unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="games">Retry schedule</button></div></div>`; }
+    loadOverlays(request, season);
+  } catch (error) {
+    if (request !== gamesRequest) return;
+    $("games-output").innerHTML = `<div class="panel empty-state"><div><h2>Game Center unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="games">Retry schedule</button></div></div>`;
+  }
 }
 $("games-team").addEventListener("change", event => renderGames(event.target.value));
 $("games-season").addEventListener("change",()=>{gameData=null;$("box-score-output").innerHTML="";$("games-output").innerHTML='<div class="panel empty-state"><div class="loading">LOADING SEASON…</div></div>';loadGames();});

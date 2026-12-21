@@ -31,10 +31,11 @@ function tipLabel(tipoff, firstTip) {
 function cardHTML(game, firstTip) {
   const homePct = Math.round(Number(game.home_win_prob) * 100), awayPct = 100 - homePct;
   const away = escapeHTML(game.away), home = escapeHTML(game.home);
-  const tip = tipLabel(game.tipoff, firstTip);
+  const started = new Date(game.tipoff) <= new Date();
+  const tip = started ? `Started ${tipLabel(game.tipoff, firstTip)}` : tipLabel(game.tipoff, firstTip);
   const favourite = homePct >= 50 ? game.home : game.away;
   return `<article class="tonight-card" data-away="${away}" data-home="${home}" aria-label="${away} at ${home}, ${escapeHTML(tip)}: ${escapeHTML(favourite)} favoured, ${Math.max(homePct, awayPct)} percent">
-    <header><span class="tonight-tip">${escapeHTML(tip)}</span>${tags(game)}</header>
+    <header><span class="tonight-tip${started ? " started" : ""}">${escapeHTML(tip)}</span>${tags(game)}</header>
     <div class="tonight-teams">
       <div class="tonight-team${awayPct > 50 ? " fav" : ""}"><b>${away}</b><span>${awayPct}%</span></div>
       <span class="tonight-at" aria-hidden="true">@</span>
@@ -135,7 +136,7 @@ async function loadTonight() {
     $("tonight-content").innerHTML = `${degradedNotice(data.degraded)}${stale}
       <div class="tonight-last" id="tonight-last" hidden></div>
       <div class="tonight-grid">${games.map(game => cardHTML(game, firstTip)).join("")}</div>
-      <p class="tonight-note" id="tonight-scorer-note">Win chances from team form, rest and home court. Scorers: each team's two highest projections from its usual rotation (80% range in small type); no injury news is used, so check it before tip-off.</p>`;
+      <p class="tonight-note" id="tonight-scorer-note">Pre-game win chances from team form, rest and home court; games stay here until they're over. Scorers: each team's two highest projections from its usual rotation (80% range in small type); no injury news is used, so check it before tip-off.</p>`;
     loadScorers(request);
     loadLastDay(request, data.season);
   } catch (error) {

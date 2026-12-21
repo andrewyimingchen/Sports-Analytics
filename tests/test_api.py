@@ -852,6 +852,15 @@ def test_track_record_scores_logged_picks(api, monkeypatch):
     assert body["last_day"]["date"] == "2026-12-17"
     assert [g["correct"] for g in body["last_day"]["results"]] == [True, False]
     assert body["season_to_date"]["correct"] == 2 and body["logged_too_early"] == 1
+    assert body["games"] is None  # only with include_games
+    picks = api.get(
+        "/league/track-record", params={"season": "2026-27", "include_games": "true"}
+    ).json()["games"]
+    assert {pick["game_id"]: pick["correct"] for pick in picks} == {
+        "g1": True,
+        "g2": True,
+        "g3": False,
+    }
     assert "MODEL_HOME_PROB_INJ" not in str(body) and "0.01" not in str(body)
     assert body["schedule_as_of"] is None and body["current_season"] in (True, False)
 
@@ -1305,7 +1314,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v40" in service_worker.text
+    assert "nba-insights-shell-v41" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text

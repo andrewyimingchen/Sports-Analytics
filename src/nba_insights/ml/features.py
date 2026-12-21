@@ -20,6 +20,8 @@ import pandas as pd
 REST_CAP = 10  # days; longer breaks (injury, all-star) aren't "more rested"
 # game logs date games by their US Eastern calendar day
 GAME_DAY_TZ = "America/New_York"
+# tip-off to expected final (as ingest.client's GAME_LENGTH)
+SLATE_GAME_LENGTH = pd.Timedelta(hours=3)
 
 # neutral fill values when opponent/team context is unavailable
 _LEAGUE_AVG_DRTG = 112.0
@@ -447,10 +449,13 @@ def tipoff_utc(schedule: pd.DataFrame) -> pd.Series:
 
 
 def upcoming_games(schedule: pd.DataFrame, today: pd.Timestamp | None = None) -> pd.DataFrame:
-    """The next slate of unplayed games: one row per game, tricodes + tipoff.
+    """The next slate of unfinished games: one row per game, tricodes + tipoff.
 
-    Uses gameStatus 1 (scheduled). Returns the earliest upcoming Eastern
-    game day's games only; empty frame in the offseason. ``tipoff`` is UTC.
+    A game stays on the slate until it is final or expected to be over
+    (tip-off plus :data:`SLATE_GAME_LENGTH`; a cached schedule can still call
+    a finished game scheduled), so tonight's games in progress stay on it.
+    Returns the earliest such Eastern game day's games only; empty frame in
+    the offseason. ``tipoff`` is UTC.
 
     The schedule's ``gameDateTimeEst`` is Eastern wall-clock time despite its
     "Z" suffix (3:00 pm ET reads ``15:00:00Z``); ``gameDateTimeUTC`` is the
@@ -459,7 +464,8 @@ def upcoming_games(schedule: pd.DataFrame, today: pd.Timestamp | None = None) ->
     df = schedule.copy()
     df["tipoff"] = tipoff_utc(df)
     today = today or pd.Timestamp.now(tz="UTC")
-    pending = df[(df["gameStatus"] == 1) & (df["tipoff"] >= today)].sort_values("tipoff")
+    unfinished = (df["gameStatus"] != 3) & (df["tipoff"] + SLATE_GAME_LENGTH >= today)
+    pending = df[unfinished].sort_values("tipoff")
     if pending.empty:
         return pd.DataFrame(columns=["home", "away", "tipoff"])
     game_day = pending["tipoff"].dt.tz_convert(GAME_DAY_TZ).dt.date
