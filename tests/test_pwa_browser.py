@@ -931,6 +931,7 @@ TONIGHT_GAMES = [
 
 
 def test_tonight_is_the_default_screen(page, base_url):
+    page.clock.set_fixed_time("2026-12-20T21:00:00Z")  # 4 PM Eastern, after the first tip
     page.context.route(
         "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
     )
@@ -959,7 +960,8 @@ def test_tonight_is_the_default_screen(page, base_url):
     # the clock is past the slate's first tip: last night's recap sits below, folded
     recap = page.locator("#tonight-recap-bottom details.tonight-recap")
     recap.wait_for()
-    assert "1 of 2 picks right" in recap.locator("summary").text_content()
+    summary = recap.locator("summary").text_content()
+    assert summary.startswith("Last night") and "1 of 2 picks right" in summary
     assert page.locator("#tonight-recap-top").is_hidden()
     recap.locator("summary").click()
     assert "T1 110–99 T2" in recap.inner_text()
@@ -1004,10 +1006,10 @@ def test_tonight_leads_with_last_nights_recap_in_the_morning(page, base_url):
     )
 
 
-def test_tonight_flips_finished_games_to_finals(page, base_url):
+def test_tonight_leads_with_tonights_own_results_so_far(page, base_url):
     page.clock.set_fixed_time("2026-12-21T03:00:00Z")  # 10 PM Eastern, slate night
     page.context.route(
-        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES[1:]))
     )
     record = _track_record("2026-12-20T19:45:00Z")
     record["last_day"]["date"] = "2026-12-20"
@@ -1015,14 +1017,26 @@ def test_tonight_flips_finished_games_to_finals(page, base_url):
     record["last_day"].update(games=1, correct=1)
     page.context.route("**/league/track-record?*", lambda route: route.fulfill(json=record))
     page.goto(base_url)
-    final = page.locator(".tonight-card.is-final .tonight-tip.final")
-    final.wait_for()
-    assert final.text_content() == "Final · T1 110–99 T2 · pick ✓"
-    assert page.locator(".tonight-card.is-final").count() == 1
-    # tonight's own results read "so far", open below the slate
-    recap = page.locator("#tonight-recap-bottom section.tonight-recap")
+    # the finished game has left the slate; it reads in the open recap above it
+    recap = page.locator("#tonight-recap-top section.tonight-recap")
     recap.wait_for()
-    assert "TONIGHT SO FAR" in recap.locator("h2").inner_text().upper()
+    assert recap.locator("h2").text_content() == "Tonight so far"
+    assert "T1 110–99 T2" in recap.inner_text()
+
+
+def test_tonight_dates_an_older_recap(page, base_url):
+    page.clock.set_fixed_time("2026-12-20T21:00:00Z")
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    record = _track_record("2026-12-17T23:45:00Z")
+    record["last_day"]["date"] = "2026-12-17"  # a tracker outage since
+    page.context.route("**/league/track-record?*", lambda route: route.fulfill(json=record))
+    page.goto(base_url)
+    summary = page.locator("#tonight-recap-bottom details.tonight-recap summary")
+    summary.wait_for()
+    assert summary.text_content().startswith("Last game day")
+    assert "Last night" not in page.inner_text("#tonight-content")
 
 
 def test_tonight_says_when_team_data_is_stale_or_missing(page, base_url):

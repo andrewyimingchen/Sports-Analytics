@@ -99,21 +99,26 @@ async function loadScorers(request) {
   await Promise.all(Array.from({ length: Math.min(4, cards.length) }, worker));
 }
 
-// Last night's recap: how each pick and headline scorer did. Mornings
-// (before noon US Eastern, nothing started) it leads the page; later it sits
-// below the slate, folded. Results of tonight's own finished games ("so far")
-// also flip their cards to the final score.
+// The latest scored game day's recap: each pick and headline scorer. Where
+// it goes depends on the Eastern calendar: today's results ("Tonight so far";
+// finished games leave the slate) lead the page; yesterday's lead it in the
+// morning (before noon and the first tip) and sit folded below the slate
+// later; anything older is labelled with its date, folded below.
 const RECAP_LEAD_UNTIL_HOUR = 12;
 const easternHour = date => Number(date.toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }));
 const scoreLine = game => `${escapeHTML(game.away)} ${game.away_score}–${game.home_score} ${escapeHTML(game.home)}`;
 
-export function recapLeads(now, firstTip, recapDate, slateDay) {
-  return recapDate !== slateDay && now < firstTip && easternHour(now) < RECAP_LEAD_UNTIL_HOUR;
+export function recapPlacement(now, firstTip, date) {
+  const today = easternDay(now);
+  const yesterday = easternDay(new Date(now.getTime() - 24 * 3600 * 1000));
+  if (date === today) return { title: "Tonight so far", lead: true };
+  if (date === yesterday) {
+    return { title: `Last night · ${shortDate(date)}`, lead: now < firstTip && easternHour(now) < RECAP_LEAD_UNTIL_HOUR };
+  }
+  return { title: `Last game day · ${shortDate(date)}`, lead: false };
 }
 
-export function recapHTML(day, points, slateDay) {
-  const tonight = day.date === slateDay;
-  const title = tonight ? "Tonight so far" : `Last night · ${shortDate(day.date)}`;
+export function recapHTML(day, points, title) {
   const summary = [`Picked <b>${day.correct} of ${day.games}</b> winners`];
   const players = points?.date === day.date ? points.results || [] : [];
   if (players.length && points.mae != null) summary.push(`points off by <b>${fmt(points.mae, 1)}</b> per player`);
@@ -139,19 +144,7 @@ export function recapHTML(day, points, slateDay) {
     <button type="button" class="link-button" data-page-link="pulse">Full track record →</button>`;
 }
 
-// A card whose game is in the scored results shows the final and the pick's mark.
-function flipFinals(day) {
-  for (const game of day.results || []) {
-    const card = document.querySelector(`#tonight-content .tonight-card[data-away="${CSS.escape(game.away)}"][data-home="${CSS.escape(game.home)}"]`);
-    const tip = card?.querySelector(".tonight-tip");
-    if (!tip) continue;
-    tip.textContent = `Final · ${game.away} ${game.away_score}–${game.home_score} ${game.home} · pick ${game.correct ? "✓" : "✗"}`;
-    tip.classList.add("final");
-    card.classList.add("is-final");
-  }
-}
-
-async function loadRecap(request, season, slateDay, firstTip) {
+async function loadRecap(request, season, firstTip) {
   const query = `season=${encodeURIComponent(season)}`;
   const [wins, points] = await Promise.all([
     api(`/league/track-record?${query}`).catch(() => null),
@@ -159,14 +152,13 @@ async function loadRecap(request, season, slateDay, firstTip) {
   ]);
   if (request !== tonightRequest || !wins?.last_day?.results?.length) return;
   const day = wins.last_day;
-  if (day.date === slateDay) flipFinals(day);
-  const leads = recapLeads(new Date(), firstTip, day.date, slateDay);
-  const slot = $(leads ? "tonight-recap-top" : "tonight-recap-bottom");
+  const { title, lead } = recapPlacement(new Date(), firstTip, day.date);
+  const slot = $(lead ? "tonight-recap-top" : "tonight-recap-bottom");
   if (!slot) return;
-  const body = recapHTML(day, points?.last_day, slateDay);
-  slot.innerHTML = leads || day.date === slateDay
+  const body = recapHTML(day, points?.last_day, title);
+  slot.innerHTML = lead
     ? `<section class="tonight-recap">${body}</section>`
-    : `<details class="tonight-recap"><summary>${escapeHTML(`Last night · ${shortDate(day.date)}`)}: ${day.correct} of ${day.games} picks right</summary>${body}</details>`;
+    : `<details class="tonight-recap"><summary>${escapeHTML(title)}: ${day.correct} of ${day.games} picks right</summary>${body}</details>`;
   slot.hidden = false;
 }
 
@@ -205,7 +197,7 @@ async function loadTonight() {
       <p class="tonight-note" id="tonight-scorer-note">Pre-game win chances from team form, rest and home court; games stay here until they're over. Scorers: each team's two highest projections from its usual rotation (80% range in small type); no injury news is used, so check it before tip-off. Chips: percentage points each factor adds to the favorite's edge.</p>
       <div id="tonight-recap-bottom" hidden></div>`;
     loadScorers(request);
-    loadRecap(request, data.season, data.game_day, firstTip);
+    loadRecap(request, data.season, firstTip);
   } catch (error) {
     if (request !== tonightRequest) return;
     $("tonight-content").innerHTML = `<div class="panel empty-state"><div><h2>Tonight's slate unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="tonight">Retry</button></div></div>`;

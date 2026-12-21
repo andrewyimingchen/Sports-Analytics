@@ -446,8 +446,6 @@ footer { border-top: 1px solid var(--line-soft); padding: 34px 0 100px; }
 .why-chip b { font-weight: 600; }
 .why-away b { color: var(--orange-2); }
 .why-home b { color: var(--blue); }
-.tonight-tip.final { color: var(--paper); }
-.tonight-card.is-final .tonight-team span { color: var(--muted); }
 .tonight-recap { margin: 0 0 16px; padding: 16px 18px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
 #tonight-recap-bottom .tonight-recap { margin: 16px 0 0; }
 .tonight-recap > summary { cursor: pointer; color: var(--paper); font: 13px var(--body); }
