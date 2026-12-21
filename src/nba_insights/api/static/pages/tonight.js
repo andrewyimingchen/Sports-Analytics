@@ -2,7 +2,7 @@
 // (/league/tonight); each game's projected scorers and the model's last
 // game day fill in afterwards, so the slate is readable as soon as it loads.
 import { $, api, countUp, escapeHTML, fmt, surname, easternDay } from "../core.js";
-import { gameKey, loadPicks, settlePicks, tally, togglePick, unsettledDays } from "./picks.js";
+import { gameKey, loadPicks, seasonOf, settlePicks, tally, togglePick, unsettledDays, voidStalePicks } from "./picks.js";
 import { degradedNotice, rangeBar } from "../render.js";
 import { registerPage, registerRetry, showPage } from "../router.js";
 import { openMatchup } from "./matchup.js";
@@ -64,13 +64,13 @@ function cardHTML(game, firstTip) {
   const away = escapeHTML(game.away), home = escapeHTML(game.home);
   const started = new Date(game.tipoff) <= new Date();
   const tip = started ? `Started ${tipLabel(game.tipoff, firstTip)}` : tipLabel(game.tipoff, firstTip);
-  const favourite = homePct >= 50 ? game.home : game.away;
+  const favourite = modelPick(game);
   return `<article class="tonight-card" data-away="${away}" data-home="${home}" data-key="${escapeHTML(cardKey(game))}" data-model="${escapeHTML(modelPick(game))}" data-tip="${escapeHTML(game.tipoff)}" aria-label="${away} at ${home}, ${escapeHTML(tip)}: ${escapeHTML(favourite)} favoured, ${Math.max(homePct, awayPct)} percent">
     <header><span class="tonight-tip${started ? " started" : ""}">${escapeHTML(tip)}</span>${tags(game)}</header>
     <div class="tonight-teams">
-      ${teamButton(game, game.away, awayPct, awayPct > 50, false, started)}
+      ${teamButton(game, game.away, awayPct, favourite === game.away, false, started)}
       <span class="tonight-at" aria-hidden="true">@</span>
-      ${teamButton(game, game.home, homePct, homePct >= 50, true, started)}
+      ${teamButton(game, game.home, homePct, favourite === game.home, true, started)}
     </div>
     <i class="tonight-bar" style="--away:${awayPct}%" aria-hidden="true"></i>
     ${whyHTML(game)}
@@ -226,14 +226,20 @@ function renderBeatStrip() {
 
 // Picks from days the recap doesn't cover (missed mornings) settle against
 // the schedule's finals; one request, only when such picks wait.
-async function settleOlderPicks(request, season) {
+// Each pick settles against its own season's schedule (the last picks of a
+// season still settle after the next one starts).
+async function settleOlderPicks(request) {
   const today = easternDay(new Date());
-  if (!unsettledDays(loadPicks()).some(day => day < today)) return;
-  const data = await api(`/games?season=${encodeURIComponent(season)}`).catch(() => null);
-  if (request !== tonightRequest || !data?.games) return;
-  settlePicks(data.games.filter(game => game.STATUS === "Final" && game.WINNER)
-    .map(game => ({ day: game.GAME_DATE, away: game.AWAY, home: game.HOME, winner: game.WINNER })));
-  renderBeatStrip();
+  const seasons = [...new Set(unsettledDays(loadPicks()).filter(day => day < today).map(seasonOf))];
+  for (const season of seasons) {
+    const data = await api(`/games?season=${encodeURIComponent(season)}`).catch(() => null);
+    if (request !== tonightRequest) return;
+    if (!data?.games) continue;
+    settlePicks(data.games.filter(game => game.STATUS === "Final" && game.WINNER)
+      .map(game => ({ day: game.GAME_DATE, away: game.AWAY, home: game.HOME, winner: game.WINNER })));
+    voidStalePicks(season, today);
+  }
+  if (seasons.length) renderBeatStrip();
 }
 
 async function loadTonight() {
@@ -260,7 +266,7 @@ async function loadTonight() {
       if (Object.keys(loadPicks()).length) {
         $("tonight-content").insertAdjacentHTML("afterbegin", '<div id="beat-strip"></div>');
         renderBeatStrip();
-        settleOlderPicks(request, data.season);
+        settleOlderPicks(request);
       }
       return;
     }
@@ -281,7 +287,7 @@ async function loadTonight() {
     renderBeatStrip();
     loadScorers(request);
     loadRecap(request, data.season, firstTip);
-    settleOlderPicks(request, data.season);
+    settleOlderPicks(request);
   } catch (error) {
     if (request !== tonightRequest) return;
     $("tonight-content").innerHTML = `<div class="panel empty-state"><div><h2>Tonight's slate unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="tonight">Retry</button></div></div>`;

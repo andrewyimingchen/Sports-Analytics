@@ -1672,5 +1672,7 @@ def test_beat_the_model_uses_the_exact_probability_for_the_models_pick(page, bas
     close = [{**TONIGHT_GAMES[0], "home_win_prob": 0.498}]  # shows 50% home, model leans away
     page.context.route("**/league/tonight", lambda route: route.fulfill(json=_tonight(close)))
     page.goto(base_url)
+    # the highlighted favourite is the model's recorded pick
+    assert page.locator(".tonight-team.fav").get_attribute("data-pick") == "T1"
     page.locator('.tonight-team[data-pick="T2"]').click()
     assert _picks(page)["2026-12-20|T1@T2"]["model"] == "T1"

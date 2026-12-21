@@ -7,7 +7,7 @@ globalThis.localStorage = {
   getItem: key => (store.has(key) ? store.get(key) : null),
   setItem: (key, value) => store.set(key, String(value)),
 };
-const { gameKey, loadPicks, resetPicksMemory, settlePicks, tally, togglePick, unsettledDays } = await import(
+const { gameKey, loadPicks, resetPicksMemory, seasonOf, settlePicks, tally, togglePick, unsettledDays, voidStalePicks } = await import(
   "../../src/nba_insights/api/static/pages/picks.js"
 );
 
@@ -60,4 +60,19 @@ test("blocked storage keeps picks for the visit", () => {
   } finally {
     globalThis.localStorage.setItem = original;
   }
+});
+
+test("seasons from dates, and picks that can no longer settle are set aside", () => {
+  assert.equal(seasonOf("2026-12-21"), "2026-27");
+  assert.equal(seasonOf("2027-04-12"), "2026-27");
+  assert.equal(seasonOf("2027-10-20"), "2027-28");
+  assert.equal(seasonOf("2099-11-01"), "2099-00");
+  togglePick("2027-04-10|A@B", "A", "B");  // postponed: never final
+  togglePick("2027-04-13|C@D", "C", "D");  // recent: still waits
+  voidStalePicks("2026-27", "2027-04-14");
+  const picks = loadPicks();
+  assert.equal(picks["2027-04-10|A@B"].void, true);
+  assert.equal(picks["2027-04-13|C@D"].void, undefined);
+  assert.deepEqual(unsettledDays(picks), ["2027-04-13"]);
+  assert.equal(tally(picks).games, 0);
 });

@@ -65,4 +65,30 @@ export function tally(picks, day = null) {
 
 /** Days with picks still waiting for a result, oldest first. */
 export const unsettledDays = picks => [...new Set(Object.entries(picks)
-  .filter(([, pick]) => !pick.winner).map(([key]) => key.slice(0, 10)))].sort();
+  .filter(([, pick]) => !pick.winner && !pick.void).map(([key]) => key.slice(0, 10)))].sort();
+
+/** The NBA season a US Eastern game date belongs to, e.g. 2026-12-21 -> "2026-27". */
+export function seasonOf(day) {
+  const year = Number(day.slice(0, 4)), start = Number(day.slice(5, 7)) >= 8 ? year : year - 1;
+  return `${start}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+// a pick whose game still has no final this long after its date (postponed,
+// or missing from the schedule) is set aside instead of re-checked forever
+const VOID_AFTER_DAYS = 3;
+
+/** After *season*'s schedule was read: void its picks that can no longer settle. */
+export function voidStalePicks(season, today) {
+  const picks = loadPicks();
+  const cutoff = new Date(`${today}T12:00:00Z`).getTime() - VOID_AFTER_DAYS * 86400000;
+  let changed = false;
+  for (const [key, pick] of Object.entries(picks)) {
+    const day = key.slice(0, 10);
+    if (!pick.winner && !pick.void && seasonOf(day) === season && new Date(`${day}T12:00:00Z`).getTime() < cutoff) {
+      pick.void = true;
+      changed = true;
+    }
+  }
+  if (changed) savePicks(picks);
+  return picks;
+}
