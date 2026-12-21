@@ -936,6 +936,21 @@ def test_tonight_serves_the_slate_with_rest_flags(api_with_models, monkeypatch):
     assert body["degraded"] == []
 
 
+def test_pulse_serves_a_non_empty_slate(api_with_models, monkeypatch):
+    # Regression: slate_predictions' rest flags broke Pulse's strict SlateGame schema
+    from nba_insights.api.routers import league
+
+    slate = pd.DataFrame(
+        {"home": ["T1"], "away": ["T2"], "tipoff": [pd.Timestamp("2026-12-21T00:30Z")]}
+    )
+    monkeypatch.setattr(league, "upcoming_games", lambda schedule: slate)
+    monkeypatch.setattr(league, "get_outcome_model", app.dependency_overrides[get_outcome_model])
+    response = api_with_models.get("/league/pulse")
+    assert response.status_code == 200, response.text
+    game = response.json()["next_slate"][0]
+    assert set(game) == {"home", "away", "tipoff", "home_win_prob"}
+
+
 def test_tonight_with_no_upcoming_games(api_with_models):
     body = api_with_models.get("/league/tonight").json()
     assert body["games"] == [] and body["game_day"] is None

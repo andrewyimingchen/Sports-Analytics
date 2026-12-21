@@ -164,7 +164,13 @@ def league_pulse(client: Client, season: str | None = None) -> dict:
         indexed_snapshot = snapshot_for_day(day, client)
         snapshot = indexed_snapshot.reset_index()
         with degraded.section("next_slate"):
-            next_slate = slate_predictions(client, indexed_snapshot)
+            # Pulse's strip carries only SlateGame's fields (the schema forbids
+            # extras); Tonight serves the rest flags.
+            fields = schemas.SlateGame.model_fields
+            next_slate = [
+                {key: value for key, value in game.items() if key in fields}
+                for game in slate_predictions(client, indexed_snapshot)
+            ]
     else:
         snapshot = team_form_snapshot(client.team_games(selected)).reset_index()
     if snapshot.columns[0] != "team":
