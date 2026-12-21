@@ -1079,6 +1079,42 @@ def test_pulse_landscape_labels_never_overlap(page, base_url):
     assert size >= 11
 
 
+def test_players_landing_lists_tonights_scorers(page, base_url):
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    _open(page, base_url, "players")
+    first = page.wait_for_selector(".landing-player")
+    assert "Alice Hooper" in first.inner_text()  # the fixture's T1 scorer
+    assert "Tonight's top projected scorers" in page.text_content("#profile")
+    first.click()
+    page.wait_for_selector("#profile .profile-identity .profile-name")
+    assert page.text_content("#profile .profile-identity .profile-name") == "Alice Hooper"
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+
+def test_players_landing_without_a_slate_keeps_the_search_prompt(page, base_url):
+    page.context.route("**/league/tonight", lambda route: route.fulfill(json=_tonight([])))
+    _open(page, base_url, "players")
+    page.wait_for_timeout(500)
+    assert page.locator("#profile [data-landing]").count() == 1
+    assert page.locator(".landing").count() == 0
+
+
+def test_matchup_picks_run_one_of_tonights_games(page, base_url):
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    _open(page, base_url, "matchup")
+    picks = page.locator(".matchup-pick")
+    picks.first.wait_for()
+    assert picks.count() == len(TONIGHT_GAMES)
+    assert "T1 @ T2" in picks.first.inner_text()
+    picks.first.click()
+    page.wait_for_selector("#prediction .prediction-result")
+    assert (page.input_value("#away"), page.input_value("#home")) == ("T1", "T2")
+
+
 def _flow_pulse(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector("#pulse-content .leader-card")

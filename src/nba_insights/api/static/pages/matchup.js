@@ -3,6 +3,7 @@ import { $, api, escapeHTML, fmt } from "../core.js";
 import { dataTable, degradedNotice, seasonNotice } from "../render.js";
 import { currentMeta, loadMeta, loadTeamOptions } from "../meta.js";
 import { initialPage, registerPage, showPage } from "../router.js";
+import { loadMatchupPicks } from "./landing.js";
 import {
   driverWaterfallPlot,
   matchupRankPlot,
@@ -154,4 +155,15 @@ export async function openMatchup(away,home){
   $("home").value=home;
 }
 
-registerPage("matchup", loadTeams);
+// A tonight pick: this season's model, the chosen teams, run at once.
+async function runTonightPick(away, home) {
+  await openMatchup(away, home);
+  const current = currentMeta()?.current_season;
+  if (current && [...$("prediction-season").options].some(option => option.value === current)) $("prediction-season").value = current;
+  $("go").click();
+}
+
+registerPage("matchup", async () => {
+  await loadTeams();
+  loadMatchupPicks(runTonightPick);
+});
