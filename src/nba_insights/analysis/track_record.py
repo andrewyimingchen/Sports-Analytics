@@ -66,11 +66,14 @@ def missed_game_days(
 ) -> list[dict[str, Any]]:
     """Runs of game days the markets job logged nothing for (the host was down).
 
-    A game day is missed when none of its games has a prediction logged
-    within *max_lead* before tip-off; one unlisted market can't make a day
-    missed, and days without games never count, so the All-Star break is
-    not a gap. Only days after the first logged snapshot whose first game
-    has tipped by *now* are judged. Consecutive missed game days (in
+    A game day is missed when none of its games has *any* snapshot row
+    (prices, with or without a model value) within *max_lead* before
+    tip-off: the tracker wasn't running. A day it ran but the model was
+    unavailable is not a gap (those games show up as logged too early).
+    One unlisted market can't make a day missed, and days without games
+    never count, so the All-Star break is not a gap. Only days after the
+    first snapshot whose *last* game has tipped by *now* are judged, so a
+    tracker that comes back mid-day isn't reported as missing it. Consecutive missed game days (in
     schedule order) form one run: ``start``, ``end`` (YYYY-MM-DD),
     ``game_days`` and ``games``. Oldest first.
     """
@@ -80,11 +83,13 @@ def missed_game_days(
     games = schedule_games(schedule)
     first = pd.Timestamp(snapshots["SNAPSHOT_AT"].min())
     games = games[(games["TIP_UTC"] > first)]
-    days = games.groupby("GAME_DATE").agg(first_tip=("TIP_UTC", "min"), games=("GAME_ID", "size"))
-    days = days[days["first_tip"] <= now].sort_index()
+    days = games.groupby("GAME_DATE").agg(last_tip=("TIP_UTC", "max"), games=("GAME_ID", "size"))
+    days = days[days["last_tip"] <= now].sort_index()
     if days.empty:
         return []
-    covered_ids = set(logged_predictions(snapshots, max_lead)["GAME_ID"])
+    lead = snapshots["TIP_UTC"] - snapshots["SNAPSHOT_AT"]
+    running = snapshots[(lead > pd.Timedelta(0)) & (lead <= max_lead)]
+    covered_ids = set(running["GAME_ID"].astype(str))
     covered = games[games["GAME_ID"].isin(covered_ids)]["GAME_DATE"].unique()
     days["missed"] = ~days.index.isin(covered)
     runs: list[dict[str, Any]] = []

@@ -147,3 +147,18 @@ def test_describe_gap():
     assert describe_gap(
         {"start": "2026-12-18", "end": "2026-12-18", "game_days": 1, "games": 1}
     ) == ("Dec 18 (1 game day, 1 game)")
+
+
+def test_a_day_with_prices_but_no_model_value_is_not_downtime():
+    snaps = _snapshots()
+    # Dec 18: the tracker ran 2 h before tip, but the model was unavailable
+    no_model = _snap("g4", "2026-12-18T22:00Z", None)
+    snaps = pd.concat([snaps, pd.DataFrame([no_model]).reindex(columns=SNAPSHOT_COLUMNS)])
+    assert missed_game_days(snaps, _schedule(), now=NOW) == []
+
+
+def test_a_day_is_judged_only_after_its_last_tip():
+    # Dec 17 tips at 00:30Z and 03:00Z (Dec 18 UTC); only g1 is logged
+    only_first = _snapshots().query("GAME_ID == 'g1'")
+    between = pd.Timestamp("2026-12-18T01:00Z")  # after the first tip, before the last
+    assert missed_game_days(only_first, _schedule(), now=between) == []
