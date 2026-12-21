@@ -91,6 +91,38 @@ def schedule_results_due(
     return None if due.empty else due.max().to_pydatetime()
 
 
+def game_log_results_due(
+    schedule: pd.DataFrame, fetched_at: datetime, now: datetime
+) -> datetime | None:
+    """When a cached game log stopped being good enough, or None if it still is.
+
+    A league game log fetched during the evening holds partial rows for the
+    games then in progress and none for later ones; under the plain 24-hour
+    TTL that copy still looked fresh to the next morning's pipeline. This is
+    the latest expected end (tip-off plus :data:`GAME_LENGTH`) of any game
+    that ended after *fetched_at*, so the log is refetched once after each
+    batch of games ends. *schedule* is the cached schedule (its status may be
+    newer or older than the log; only tip-off times matter here).
+    """
+    if schedule.empty or "gameDateTimeUTC" not in schedule.columns:
+        return None
+    ends = pd.to_datetime(schedule["gameDateTimeUTC"], utc=True, errors="coerce") + GAME_LENGTH
+    due = ends[(ends > pd.Timestamp(fetched_at)) & (ends <= pd.Timestamp(now))]
+    return None if due.empty else due.max().to_pydatetime()
+
+
+def finished_games_only(log: pd.DataFrame) -> pd.DataFrame:
+    """Drop rows of games still in progress when the log was fetched.
+
+    stats.nba.com's game finder lists a game as soon as it tips, with
+    partial points and minutes and no ``WL`` until it is final. Kept, those
+    rows read as a loss for both teams and a 9-minute night for every player.
+    """
+    if "WL" not in log.columns:
+        return log
+    return log[log["WL"].notna()].reset_index(drop=True)
+
+
 # contracts change rarely outside July; a weekly refresh keeps scrape
 # volume at the guardrailed minimum (one page/week — see ingest.salaries)
 CONTRACTS_TTL = timedelta(days=7)
@@ -320,8 +352,12 @@ class NBAClient:
         return self._game_finder("P", season or current_season())
 
     def _game_finder(self, mode: str, season: str) -> pd.DataFrame:
-        return self._cached(
-            f"game_finder/{mode}/{season}",
+        key = f"game_finder/{mode}/{season}"
+        fetched_after = self._season_fetched_after(season)
+        if fetched_after is None:
+            fetched_after = self._game_log_results_due(key, season)
+        log = self._cached(
+            key,
             lambda: leaguegamefinder.LeagueGameFinder(
                 season_nullable=season,
                 season_type_nullable="Regular Season",
@@ -329,8 +365,19 @@ class NBAClient:
                 player_or_team_abbreviation=mode,
             ).get_data_frames()[0],
             ttl=self._season_ttl(season),
-            fetched_after=self._season_fetched_after(season),
+            fetched_after=fetched_after,
         )
+        return finished_games_only(log)
+
+    def _game_log_results_due(self, key: str, season: str) -> datetime | None:
+        """Refetch cutoff for a live season's game log: the cached schedule
+        only (never a fetch), so a missing schedule just keeps the TTL rule."""
+        info = self.cache.entry_info(key)
+        schedule = self.cache.get(f"schedule/{season}")
+        if info is None or schedule is None:
+            return None
+        fetched_at = datetime.fromisoformat(info["fetched_at"])
+        return game_log_results_due(schedule, fetched_at, datetime.now(UTC))
 
     def standings(self, season: str | None = None) -> pd.DataFrame:
         season = season or current_season()

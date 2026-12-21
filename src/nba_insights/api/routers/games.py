@@ -28,6 +28,15 @@ def games(client: Client, season: str | None = None) -> dict:
     return {"season": season or current_season(), "games": finite_records(board)}
 
 
+def _is_final(client: Client, game_id: str, season: str) -> bool:
+    """Whether the season schedule says *game_id* is final (False if unknown)."""
+    schedule = client.schedule(season)
+    if not {"gameId", "gameStatus"} <= set(schedule.columns):
+        return False
+    status = schedule.loc[schedule["gameId"].astype(str) == str(game_id), "gameStatus"]
+    return bool(len(status)) and int(status.iloc[0]) == 3
+
+
 @router.get("/games/{game_id}/box-score", response_model=schemas.BoxScore, responses=errors(404))
 def game_box_score(game_id: str, client: Client, season: str | None = None) -> dict:
     """Team-grouped traditional box score for a completed game."""
@@ -41,6 +50,10 @@ def game_box_score(game_id: str, client: Client, season: str | None = None) -> d
             if not rows.empty:
                 table = game_finder_box_score_table(rows)
     if table.empty:
+        # box_score is cached forever: only fetch it for a game known to be
+        # final, so a live game's partial box can never be pinned
+        if not _is_final(client, game_id, season or current_season()):
+            raise HTTPException(404, "the box score is available once the game is final")
         source = "traditional_box_score"
         try:
             raw = client.box_score(game_id)

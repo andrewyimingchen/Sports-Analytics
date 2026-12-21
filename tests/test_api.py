@@ -1405,6 +1405,18 @@ def test_degraded_sections_carry_reason_codes(api):
     assert all(set(item) == {"section", "reason"} for item in profile["degraded"])
 
 
+def test_box_score_of_an_unfinished_game_never_fetches_the_permanent_copy(api):
+    client = FakeNBAClient()
+    client.player_games = lambda *args, **kwargs: pd.DataFrame()
+    fetched = []
+    client.box_score = lambda game_id: fetched.append(game_id) or pd.DataFrame()
+    app.dependency_overrides[get_client] = lambda: client
+    response = api.get("/games/002/box-score")  # scheduled, not final
+    assert response.status_code == 404
+    assert "once the game is final" in response.json()["detail"]
+    assert fetched == []
+
+
 def test_box_score_upstream_outage_is_503_not_404(api):
     client = FakeNBAClient()
     client.player_games = lambda *args, **kwargs: pd.DataFrame()
