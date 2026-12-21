@@ -867,3 +867,38 @@ def test_injury_adjusted_scorers_drop_out_players_and_pass_missing_minutes(monke
         and healthy["out"] == []
         and len(healthy["players"]) == 3
     )
+
+
+def test_why_chips_group_contributions_and_sum_to_the_edge():
+    from nba_insights.ml.outcome import why_chips
+
+    rows = [
+        {"feature": "model_intercept", "log_odds_contribution": 0.25},
+        {"feature": "form_net_diff", "log_odds_contribution": 0.6},
+        {"feature": "form_efg_diff", "log_odds_contribution": -0.2},
+        {"feature": "elo_diff", "log_odds_contribution": 0.3},
+        {"feature": "rest_diff", "log_odds_contribution": -0.1},
+        {"feature": "b2b_diff", "log_odds_contribution": -0.25},
+        {"feature": "missing_min_diff", "log_odds_contribution": 0.001},
+    ]
+    chips = why_chips(rows, "HOM", "AWY")
+    logit = sum(r["log_odds_contribution"] for r in rows)
+    edge = 100 * (1 / (1 + np.exp(-logit)) - 0.5)
+    assert [c["key"] for c in chips] == ["form", "rest", "strength", "home"]
+    form = chips[0]
+    assert form["label"] == "Form" and form["favors"] == "HOM"
+    assert abs(form["points"] - 0.4 / logit * edge) < 0.06  # the two form rows summed
+    rest = chips[1]
+    assert rest["favors"] == "AWY" and rest["points"] < 0
+    assert abs(sum(c["points"] for c in chips) - edge) < 0.2
+    # an even game splits at the sigmoid's slope; tiny groups are dropped
+    even = why_chips(
+        [
+            {"feature": "model_intercept", "log_odds_contribution": 0.2},
+            {"feature": "elo_diff", "log_odds_contribution": -0.2},
+            {"feature": "rest_diff", "log_odds_contribution": 0.01},
+        ][:2],
+        "HOM",
+        "AWY",
+    )
+    assert [(c["key"], c["points"]) for c in even] == [("home", 5.0), ("strength", -5.0)]

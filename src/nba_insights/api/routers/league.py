@@ -43,6 +43,7 @@ from nba_insights.ml.features import (
     team_rest_features,
     upcoming_games,
 )
+from nba_insights.ml.outcome import why_chips
 from nba_insights.ml.projections import projection_key
 from nba_insights.serve import league_with_ratings
 
@@ -88,9 +89,12 @@ def slate_predictions(client: Client, snapshot: pd.DataFrame) -> list[dict]:
                 "home_b2b": bool(home_rest["b2b"]),
                 "away_b2b": bool(away_rest["b2b"]),
             }
-        probability = float(
-            model.predict_proba(matchup_features(snapshot, game.home, game.away, **fatigue)).iloc[0]
-        )
+        features = matchup_features(snapshot, game.home, game.away, **fatigue)
+        probability = float(model.predict_proba(features).iloc[0])
+        try:
+            why = why_chips(model.explain(features), game.home, game.away)
+        except (TypeError, ValueError):  # a non-linear estimator has no exact split
+            why = []
         games.append(
             {
                 "home": game.home,
@@ -98,6 +102,7 @@ def slate_predictions(client: Client, snapshot: pd.DataFrame) -> list[dict]:
                 "tipoff": pd.Timestamp(game.tipoff).isoformat(),
                 "home_win_prob": probability,
                 **flags,
+                "why": why,
             }
         )
     return games

@@ -27,6 +27,19 @@ function tipLabel(tipoff, firstTip) {
   return localDay(tip) === localDay(firstTip) ? time : `${tip.toLocaleDateString(undefined, { weekday: "short" })} ${time}`;
 }
 
+// Why the model leans the way it does: each chip is a group's share, in
+// percentage points, of the win chance's distance from an even game.
+export function whyHTML(game) {
+  const chips = (game.why || []).slice(0, 4);
+  if (!chips.length) return "";
+  const items = chips.map(chip => {
+    const side = chip.favors === game.home ? "home" : "away";
+    const points = Math.round(Math.abs(chip.points));
+    return `<li class="why-chip why-${side}">${escapeHTML(chip.label)} <b>${escapeHTML(chip.favors)} +${points}</b></li>`;
+  }).join("");
+  return `<ul class="tonight-why" aria-label="Why: percentage points each factor adds">${items}</ul>`;
+}
+
 function cardHTML(game, firstTip) {
   const homePct = Math.round(Number(game.home_win_prob) * 100), awayPct = 100 - homePct;
   const away = escapeHTML(game.away), home = escapeHTML(game.home);
@@ -41,6 +54,7 @@ function cardHTML(game, firstTip) {
       <div class="tonight-team home${homePct >= 50 ? " fav" : ""}"><b>${home}</b><span>${homePct}%</span></div>
     </div>
     <i class="tonight-bar" style="--away:${awayPct}%" aria-hidden="true"></i>
+    ${whyHTML(game)}
     <div class="tonight-scorers"><p class="tonight-pending">Projecting scorers…</p></div>
     <button type="button" class="tonight-open" data-away="${away}" data-home="${home}">Full matchup →</button>
   </article>`;
@@ -85,21 +99,66 @@ async function loadScorers(request) {
   await Promise.all(Array.from({ length: Math.min(4, cards.length) }, worker));
 }
 
-// How the model did on the last scored game day (wins, then points).
-async function loadLastDay(request, season) {
+// The latest scored game day's recap: each pick and headline scorer. Where
+// it goes depends on the Eastern calendar: today's results ("Tonight so far";
+// finished games leave the slate) lead the page; yesterday's lead it in the
+// morning (before noon and the first tip) and sit folded below the slate
+// later; anything older is labelled with its date, folded below.
+const RECAP_LEAD_UNTIL_HOUR = 12;
+const easternHour = date => Number(date.toLocaleString("en-US", { timeZone: "America/New_York", hour: "numeric", hourCycle: "h23" }));
+const scoreLine = game => `${escapeHTML(game.away)} ${game.away_score}–${game.home_score} ${escapeHTML(game.home)}`;
+
+export function recapPlacement(now, firstTip, date) {
+  const today = easternDay(now);
+  const yesterday = easternDay(new Date(now.getTime() - 24 * 3600 * 1000));
+  if (date === today) return { title: "Tonight so far", lead: true };
+  if (date === yesterday) {
+    return { title: `Last night · ${shortDate(date)}`, lead: now < firstTip && easternHour(now) < RECAP_LEAD_UNTIL_HOUR };
+  }
+  return { title: `Last game day · ${shortDate(date)}`, lead: false };
+}
+
+export function recapHTML(day, points, title) {
+  const summary = [`Picked <b>${day.correct} of ${day.games}</b> winners`];
+  const players = points?.date === day.date ? points.results || [] : [];
+  if (players.length && points.mae != null) summary.push(`points off by <b>${fmt(points.mae, 1)}</b> per player`);
+  const rows = (day.results || []).map(game => {
+    const pickHome = Number(game.home_win_prob) >= 0.5;
+    const pick = pickHome ? game.home : game.away;
+    const pct = Math.round(100 * (pickHome ? game.home_win_prob : 1 - game.home_win_prob));
+    const star = players
+      .filter(p => (p.team === game.home && p.opponent === game.away) || (p.team === game.away && p.opponent === game.home))
+      .sort((a, b) => b.projected_points - a.projected_points)[0];
+    const starText = star
+      ? `<span class="recap-star">${escapeHTML(surname(star.player))} <b>${star.points}</b> <small>proj ${fmt(star.projected_points, 0)}</small></span>`
+      : "";
+    return `<li class="${game.correct ? "hit" : "miss"}"><span class="recap-mark" aria-label="${game.correct ? "pick right" : "pick wrong"}">${game.correct ? "✓" : "✗"}</span><span class="recap-score">${scoreLine(game)}</span><span class="recap-pick">${escapeHTML(pick)} ${pct}%</span>${starText}</li>`;
+  }).join("");
+  const surprises = [...players]
+    .sort((a, b) => Math.abs(b.points - b.projected_points) - Math.abs(a.points - a.projected_points))
+    .slice(0, 3)
+    .map(p => `${escapeHTML(surname(p.player))} ${p.points} <small>(proj ${fmt(p.projected_points, 0)})</small>`);
+  return `<header><h2>${escapeHTML(title)}</h2><p>${summary.join(" · ")}</p></header>
+    <ul class="recap-games">${rows}</ul>
+    ${surprises.length ? `<p class="recap-surprises">Biggest surprises: ${surprises.join(", ")}</p>` : ""}
+    <button type="button" class="link-button" data-page-link="pulse">Full track record →</button>`;
+}
+
+async function loadRecap(request, season, firstTip) {
   const query = `season=${encodeURIComponent(season)}`;
   const [wins, points] = await Promise.all([
     api(`/league/track-record?${query}`).catch(() => null),
     api(`/league/points-record?${query}`).catch(() => null),
   ]);
-  const slot = $("tonight-last");
-  if (request !== tonightRequest || !slot || !wins?.last_day) return;
+  if (request !== tonightRequest || !wins?.last_day?.results?.length) return;
   const day = wins.last_day;
-  const parts = [`picked <b>${day.correct} of ${day.games}</b> winners`];
-  if (points?.last_day?.date === day.date && points.last_day.mae != null) {
-    parts.push(`points off by <b>${fmt(points.last_day.mae, 1)}</b> per player`);
-  }
-  slot.innerHTML = `<span>${escapeHTML(shortDate(day.date))}: the model ${parts.join(" · ")}</span><button type="button" class="link-button" data-page-link="pulse">Track record →</button>`;
+  const { title, lead } = recapPlacement(new Date(), firstTip, day.date);
+  const slot = $(lead ? "tonight-recap-top" : "tonight-recap-bottom");
+  if (!slot) return;
+  const body = recapHTML(day, points?.last_day, title);
+  slot.innerHTML = lead
+    ? `<section class="tonight-recap">${body}</section>`
+    : `<details class="tonight-recap"><summary>${escapeHTML(title)}: ${day.correct} of ${day.games} picks right</summary>${body}</details>`;
   slot.hidden = false;
 }
 
@@ -133,11 +192,12 @@ async function loadTonight() {
       ? `<p class="tonight-note stale-note">Team data is from ${escapeHTML(staleSince)}: the latest refresh failed, so win chances may be out of date.</p>`
       : "";
     $("tonight-content").innerHTML = `${degradedNotice(data.degraded)}${stale}
-      <div class="tonight-last" id="tonight-last" hidden></div>
+      <div id="tonight-recap-top" hidden></div>
       <div class="tonight-grid">${games.map(game => cardHTML(game, firstTip)).join("")}</div>
-      <p class="tonight-note" id="tonight-scorer-note">Pre-game win chances from team form, rest and home court; games stay here until they're over. Scorers: each team's two highest projections from its usual rotation (80% range in small type); no injury news is used, so check it before tip-off.</p>`;
+      <p class="tonight-note" id="tonight-scorer-note">Pre-game win chances from team form, rest and home court; games stay here until they're over. Scorers: each team's two highest projections from its usual rotation (80% range in small type); no injury news is used, so check it before tip-off. Chips: percentage points each factor adds to the favorite's edge.</p>
+      <div id="tonight-recap-bottom" hidden></div>`;
     loadScorers(request);
-    loadLastDay(request, data.season);
+    loadRecap(request, data.season, firstTip);
   } catch (error) {
     if (request !== tonightRequest) return;
     $("tonight-content").innerHTML = `<div class="panel empty-state"><div><h2>Tonight's slate unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="tonight">Retry</button></div></div>`;

@@ -934,6 +934,10 @@ def test_tonight_serves_the_slate_with_rest_flags(api_with_models, monkeypatch):
     assert (game["home"], game["away"]) == ("T1", "T2")
     assert 0 < game["home_win_prob"] < 1
     assert isinstance(game["home_b2b"], bool) and game["home_rest_days"] is not None
+    assert isinstance(game["why"], list)
+    for chip in game["why"]:
+        assert chip["key"] in {"home", "form", "strength", "rest"}
+        assert chip["favors"] in {game["home"], game["away"]} and abs(chip["points"]) >= 1
     assert body["degraded"] == []
 
 
@@ -1330,7 +1334,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v44" in service_worker.text
+    assert "nba-insights-shell-v45" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text
