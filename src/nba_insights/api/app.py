@@ -16,8 +16,9 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from nba_insights.api.deps import (
     get_client,
@@ -89,7 +90,24 @@ app = FastAPI(
         {"name": "posters", "description": "Shareable HTML/PNG posters."},
     ],
 )
-app.mount("/app", StaticFiles(directory=STATIC_DIR, html=True), name="mobile")
+
+
+class ShellStaticFiles(StaticFiles):
+    """The PWA's files, revalidated on every load (``no-cache``).
+
+    Without Cache-Control the browser keeps files by heuristic freshness, so
+    after an update it can pair a new module with an old cached one it didn't
+    re-check (a missing import kills the app before any data loads). An
+    unchanged file still costs only a 304.
+    """
+
+    async def get_response(self, path: str, scope: Scope) -> Response:
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/app", ShellStaticFiles(directory=STATIC_DIR, html=True), name="mobile")
 
 logger = logging.getLogger(__name__)
 

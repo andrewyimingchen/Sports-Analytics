@@ -1,6 +1,6 @@
 // App shell is network-first so a deployed UI cannot stay pinned behind an
 // older service worker. The cache is only an offline fallback.
-const SHELL_CACHE = "nba-insights-shell-v48";
+const SHELL_CACHE = "nba-insights-shell-v49";
 const PUBLIC_DATA_CACHE = "nba-insights-public-data-v1";
 const SHELL = [
   "/app/",
@@ -72,7 +72,9 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
   if (SHELL.includes(url.pathname)) {
     e.respondWith(
-      fetch(e.request).then((response) => {
+      // always revalidate: a shell file the browser reused from its HTTP cache
+      // could be an older version than the modules beside it
+      fetch(e.request, { cache: "no-cache" }).then((response) => {
         const copy = response.clone();
         caches.open(SHELL_CACHE).then((cache) => cache.put(e.request, copy));
         return response;
