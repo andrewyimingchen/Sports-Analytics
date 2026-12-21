@@ -102,6 +102,67 @@ def project_rotation(
     return players
 
 
+# a player listed at this weight or more (Out, Doubtful) is left off the
+# injury-adjusted list; lower (Questionable) is kept and flagged
+OUT_WEIGHT = 1.0
+MAX_MISSING_MIN = 240.0  # the model input's valid range per team
+
+
+def injury_adjusted_scorers(
+    season_games: pd.DataFrame,
+    team: str,
+    opponent_form: pd.Series,
+    home: bool,
+    model: Any,
+    listed: pd.DataFrame,
+    *,
+    top: int = 3,
+    pool: int = 8,
+) -> dict[str, Any]:
+    """*team*'s top scorers with the injury report applied, beside the usual ones.
+
+    *listed* is analysis.injuries.injured_minutes output (TEAM, PLAYER_ID,
+    PLAYER_NAME, STATUS, WEIGHT, EXP_MIN, MISSING_MIN). Players listed Out
+    or Doubtful are dropped; the team's weighted minutes out go to the
+    model as ``own_missing_min`` (as the injury-adjusted win chance does),
+    so teammates' minutes and usage rise. ``usual`` is each player's
+    projection with league-average absences (what Tonight shows). The rotation
+    pool is wider than *top* so replacements can enter.
+    For the personal note only: the injury report is scraped and must never
+    reach the API or PWA.
+    """
+    rows = listed[listed["TEAM"] == team] if not listed.empty else listed
+    ids = pd.to_numeric(rows.get("PLAYER_ID"), errors="coerce") if len(rows) else pd.Series()
+    weights = rows["WEIGHT"] if len(rows) else pd.Series(dtype=float)
+    out_ids = {int(i) for i in ids[weights >= OUT_WEIGHT].dropna()}
+    questionable = {int(i) for i in ids[(weights > 0) & (weights < OUT_WEIGHT)].dropna()}
+    missing = float(min(rows["MISSING_MIN"].sum(), MAX_MISSING_MIN)) if len(rows) else 0.0
+    usual = project_rotation(season_games, team, opponent_form, home, model, top=pool)
+    adjusted = project_rotation(
+        season_games, team, opponent_form, home, model, top=pool, own_missing_min=missing
+    )
+    usual_points = {p["player_id"]: p["projected_points"] for p in usual}
+    players = [
+        {
+            "player": p["player"],
+            "projected_points": float(p["projected_points"]),
+            "usual_points": usual_points.get(p["player_id"]),
+            "questionable": p["player_id"] in questionable,
+        }
+        for p in adjusted
+        if p["player_id"] not in out_ids
+    ][:top]
+    out = rows[(weights >= OUT_WEIGHT) & (rows["EXP_MIN"] >= 5)] if len(rows) else rows
+    return {
+        "team": team,
+        "missing_min": missing,
+        "out": [str(name) for name in out.sort_values("EXP_MIN", ascending=False)["PLAYER_NAME"]]
+        if len(out)
+        else [],
+        "players": players,
+    }
+
+
 def projection_rows(
     game: dict[str, Any], team: str, opponent: str, home: bool, players: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:

@@ -99,7 +99,7 @@ def test_track_record_needs_volume_and_a_better_log_loss():
 
 
 def render(
-    home_win=(float("nan"), float("nan")), drift=None, record=None, gaps=None
+    home_win=(float("nan"), float("nan")), drift=None, record=None, gaps=None, scorers=None
 ) -> tuple[str, str]:
     slate = slate_table(lines_frame(), games_frame(home_win), "2026-11-20")
     return render_note(
@@ -114,6 +114,7 @@ def render(
         drift=drift,
         model_record=record,
         gaps=gaps,
+        scorers=scorers,
     )
 
 
@@ -294,3 +295,62 @@ def test_note_warns_about_a_recent_tracker_gap_only():
     later = {**gap, "start": "2026-11-22", "end": "2026-11-23"}  # after this note's day
     _, block = render(gaps=[old, later])
     assert "Tracker gap" not in block
+
+
+def test_note_lists_injury_adjusted_scorers():
+    side_out = {
+        "team": "TOR",
+        "missing_min": 66.4,
+        "out": ["Scottie Barnes", "Kawhi Leonard"],
+        "players": [
+            {
+                "player": "RJ Barrett",
+                "projected_points": 19.3,
+                "usual_points": 17.8,
+                "questionable": False,
+            },
+            {
+                "player": "Immanuel Quickley",
+                "projected_points": 16.1,
+                "usual_points": 15.9,
+                "questionable": True,
+            },
+        ],
+    }
+    healthy = {
+        "team": "HOU",
+        "missing_min": 0.0,
+        "out": [],
+        "players": [
+            {
+                "player": "Kevin Durant",
+                "projected_points": 18.6,
+                "usual_points": None,
+                "questionable": False,
+            },
+        ],
+    }
+    _, block = render(scorers=[{"away": "HOU", "home": "TOR", "sides": [healthy, side_out]}])
+    section = block.split("## Scorers with the injury report")[1].split("## Model record")[0]
+    assert "**HOU @ TOR**" in section
+    assert "- HOU: Kevin Durant 18.6" in section
+    assert "- TOR (66 min out: Scottie Barnes, Kawhi Leonard): RJ Barrett 19.3 (+1.5), " in section
+    assert "**Immanuel Quickley 16.1 (Q)**" in section  # change under 0.5 not shown
+
+
+def test_note_scorers_when_reports_are_pending():
+    pending = [{"away": "AAA", "home": "BBB", "sides": [], "pending": ["AAA", "BBB"]}]
+    _, block = render(scorers=pending)
+    assert "No team has submitted tonight's injury report yet" in block
+    half = [
+        {
+            "away": "AAA",
+            "home": "BBB",
+            "pending": ["AAA"],
+            "sides": [{"team": "BBB", "missing_min": 0.0, "out": [], "players": []}],
+        }
+    ]
+    _, block = render(scorers=half)
+    assert "- Report not submitted yet for AAA." in block and "- BBB: no projections" in block
+    _, block = render()
+    assert "Shown before tip-off once an injury report covers the game." in block
