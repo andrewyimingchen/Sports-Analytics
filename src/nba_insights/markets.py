@@ -394,6 +394,63 @@ def report_gaps(client: NBAClient, now: pd.Timestamp | None = None) -> list[dict
     return recent
 
 
+def note_scorers(
+    client: NBAClient,
+    date: str,
+    games: pd.DataFrame,
+    players: pd.DataFrame,
+    report_at: pd.Timestamp | None,
+    now: pd.Timestamp,
+) -> list[dict]:
+    """Injury-adjusted top scorers for *date*'s games that haven't tipped.
+
+    Personal note only (the report is scraped; never served by the API).
+    Any failure leaves the section empty, never the note.
+    """
+    from nba_insights.api.shared import snapshot_for_day, today
+    from nba_insights.ml.performance import PlayerPointsModel
+    from nba_insights.ml.projections import injury_adjusted_scorers
+    from nba_insights.ml.train import POINTS_PATH
+
+    upcoming = games[(games["GAME_DATE"] == date) & (games["TIP_UTC"] > now)]
+    if upcoming.empty or report_at is None:
+        return []
+    try:
+        from nba_insights.injuries import load_injury_log
+
+        log = load_injury_log(client)
+        report = log[(log["GAME_DATE"] == date) & (log["REPORT_AT"] == report_at)]
+        pending = set(report.loc[report["STATUS"] == "Not Yet Submitted", "TEAM"])
+        model = PlayerPointsModel.load(POINTS_PATH)
+        snapshot = snapshot_for_day(today(), client)
+        season_games = client.player_games(calendar_season())
+    except _MODEL_ERRORS as error:
+        logger.warning("injury-adjusted scorers unavailable: %s", reason_for(error))
+        return []
+    out = []
+    for game in upcoming.sort_values("TIP_UTC").to_dict("records"):
+        home, away = game["HOME"], game["AWAY"]
+        if home not in snapshot.index or away not in snapshot.index:
+            continue
+        entry: dict = {"away": away, "home": home, "sides": []}
+        waiting = [team for team in (away, home) if team in pending]
+        if waiting:
+            entry["pending"] = waiting
+        for team, opponent, is_home in ((away, home, False), (home, away, True)):
+            if team in pending:
+                continue
+            try:
+                entry["sides"].append(
+                    injury_adjusted_scorers(
+                        season_games, team, snapshot.loc[opponent], is_home, model, players
+                    )
+                )
+            except _MODEL_ERRORS as error:
+                logger.warning("scorers for %s unavailable: %s", team, reason_for(error))
+        out.append(entry)
+    return out
+
+
 def write_note(
     client: NBAClient,
     vault: Path,
@@ -427,6 +484,7 @@ def write_note(
         drift=load_drift() if drift is None else drift,
         model_record=last_day_record(client, snapshots),
         gaps=missed_days(client, snapshots),
+        scorers=note_scorers(client, date, games, players, report_at, now),
     )
     path = note_path(vault, date)
     existing = path.read_text(encoding="utf-8") if path.exists() else None

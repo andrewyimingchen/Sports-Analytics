@@ -523,3 +523,22 @@ def test_report_gaps_warns_once_the_host_is_back(monkeypatch, caplog):
     assert recent == [run]  # the November gap is old news
     assert "Dec 10–15 (6 game days, 41 games)" in caplog.text
     assert "Nov" not in caplog.text
+
+
+def test_note_scorers_only_before_tip_and_with_a_report():
+    games = pd.DataFrame(
+        {
+            "GAME_DATE": ["2026-12-21"],
+            "TIP_UTC": [pd.Timestamp("2026-12-22T00:00Z")],
+            "AWAY": ["AAA"],
+            "HOME": ["BBB"],
+        }
+    )
+    after_tip = pd.Timestamp("2026-12-22T01:00Z")
+    report_at = pd.Timestamp("2026-12-21 14:45")
+    assert (
+        tracker.note_scorers(object(), "2026-12-21", games, pd.DataFrame(), report_at, after_tip)
+        == []
+    )
+    before = pd.Timestamp("2026-12-21T20:00Z")
+    assert tracker.note_scorers(object(), "2026-12-21", games, pd.DataFrame(), None, before) == []

@@ -324,6 +324,41 @@ def _gap_callout(gaps: list[dict] | None, date: str) -> list[str]:
     ]
 
 
+def _scorers_section(scorers: list[dict] | None) -> list[str]:
+    """Injury-adjusted top scorers per game (see ml.projections.injury_adjusted_scorers).
+
+    Each entry: away, home, and ``sides`` (one dict per team), or
+    ``pending`` (teams whose report isn't submitted yet).
+    """
+    if not scorers:
+        return ["Shown before tip-off once an injury report covers the game."]
+    if all(game.get("pending") and not game.get("sides") for game in scorers):
+        return ["No team has submitted tonight's injury report yet; refreshed at the next check."]
+    out = []
+    for game in scorers:
+        out.append(f"**{game['away']} @ {game['home']}**")
+        if game.get("pending"):
+            out.append(f"- Report not submitted yet for {', '.join(game['pending'])}.")
+        for side in game.get("sides", []):
+            names = []
+            for player in side["players"]:
+                text = f"{player['player']} {player['projected_points']:.1f}"
+                usual = player.get("usual_points")
+                if usual is not None and abs(player["projected_points"] - usual) >= 0.5:
+                    text += f" ({player['projected_points'] - usual:+.1f})"
+                names.append(f"**{text} (Q)**" if player["questionable"] else text)
+            context = (
+                f" ({side['missing_min']:.0f} min out"
+                + (f": {', '.join(side['out'])}" if side["out"] else "")
+                + ")"
+                if side["missing_min"] >= 1
+                else ""
+            )
+            out.append(f"- {side['team']}{context}: {', '.join(names) or 'no projections'}")
+        out.append("")
+    return out[:-1]
+
+
 def _record_section(record: dict | None, date: str) -> list[str]:
     """How the model's logged pre-game calls did on the latest scored game day.
 
@@ -383,6 +418,7 @@ def render_note(
     drift: dict | None = None,
     model_record: dict | None = None,
     gaps: list[dict] | None = None,
+    scorers: list[dict] | None = None,
 ) -> tuple[str, str]:
     """(frontmatter, generated block) for one game day's note.
 
@@ -393,7 +429,8 @@ def render_note(
     *model_record* is the latest scored game day (see :func:`_record_section`).
     *gaps* are runs of game days with no logged picks
     (analysis.track_record.missed_game_days); those ending in the week up
-    to *date* get a warning.
+    to *date* get a warning. *scorers* are the injury-adjusted top scorers
+    (see :func:`_scorers_section`).
     """
     final = bool(len(slate)) and slate["HOME_WIN"].notna().all()
     earned, record = track_record(scorecard)
@@ -448,6 +485,14 @@ def render_note(
             if not players.empty
             else ["No injury report logged for this day."]
         ),
+        "",
+        "## Scorers with the injury report",
+        "",
+        "Projected points with the latest injury report applied: players out are dropped and "
+        "their minutes go to teammates. (+/-) is the change from a night with league-average "
+        "absences; **(Q)** marks a questionable player.",
+        "",
+        *_scorers_section(scorers),
         "",
         "## Model record",
         "",

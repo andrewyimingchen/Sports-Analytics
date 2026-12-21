@@ -817,3 +817,47 @@ def test_next_game_features_carry_the_line_and_block_average():
         assert column in features
     assert features["blk_r10"].iloc[0] == pytest.approx(rows["BLK"].tail(10).mean())
     assert "blk_rate_ewm" not in features  # no block model, only its average
+
+
+def test_injury_adjusted_scorers_drop_out_players_and_pass_missing_minutes(monkeypatch):
+    from nba_insights.ml import projections
+
+    def fake_rotation(
+        season_games, team, opponent_form, home, model, *, top=5, own_missing_min=None
+    ):
+        boost = 0.0 if own_missing_min is None else own_missing_min / 20
+        base = [(1, "Star", 25.0), (2, "Wing", 15.0), (3, "Guard", 12.0), (4, "Bench", 8.0)]
+        calls.append(own_missing_min)
+        return [
+            {"player_id": pid, "player": name, "projected_points": pts + boost}
+            for pid, name, pts in base[:top]
+        ]
+
+    calls = []
+    monkeypatch.setattr(projections, "project_rotation", fake_rotation)
+    listed = pd.DataFrame(
+        {
+            "TEAM": ["T1", "T1", "T2"],
+            "PLAYER_ID": [1, 3, 9],
+            "PLAYER_NAME": ["Star", "Guard", "Other"],
+            "STATUS": ["Out", "Questionable", "Out"],
+            "WEIGHT": [1.0, 0.5, 1.0],
+            "EXP_MIN": [34.0, 20.0, 30.0],
+            "MISSING_MIN": [34.0, 10.0, 30.0],
+        }
+    )
+    side = projections.injury_adjusted_scorers(
+        pd.DataFrame(), "T1", pd.Series(dtype=float), True, None, listed
+    )
+    assert calls == [None, 44.0]  # usual (league-average absences), then the report's 34 + 10
+    assert side["missing_min"] == 44.0 and side["out"] == ["Star"]
+    assert [p["player"] for p in side["players"]] == ["Wing", "Guard", "Bench"]  # Star dropped
+    wing = side["players"][0]
+    assert wing["projected_points"] == 15.0 + 44 / 20 and wing["usual_points"] == 15.0
+    assert [p["questionable"] for p in side["players"]] == [False, True, False]
+    # a team with nobody listed: the report's 0 minutes, nobody dropped
+    calls.clear()
+    healthy = projections.injury_adjusted_scorers(
+        pd.DataFrame(), "T3", pd.Series(dtype=float), False, None, listed
+    )
+    assert calls == [None, 0.0] and healthy["out"] == [] and len(healthy["players"]) == 3
