@@ -50,3 +50,19 @@ export function surname(name) {
 
 /** A date's calendar day in US Eastern time (the NBA's game day), as YYYY-MM-DD. */
 export const easternDay = date => date.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+
+export const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Count an element's number up to its final value (text already set to it,
+ *  so without motion, or before the first frame, it reads correctly). */
+export function countUp(element, to, { from = 50, ms = 600, suffix = "%" } = {}) {
+  if (reducedMotion() || !Number.isFinite(to)) return;
+  const start = performance.now();
+  const step = now => {
+    const t = Math.min(1, (now - start) / ms), eased = 1 - (1 - t) ** 3;
+    element.textContent = `${Math.round(from + (to - from) * eased)}${suffix}`;
+    if (t < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
