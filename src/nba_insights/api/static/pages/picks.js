@@ -6,8 +6,9 @@ const PICKS_KEY = "possession-lab-picks-v1";
 /** One game: its US Eastern date plus the matchup, e.g. "2026-12-21|NYK@CLE". */
 export const gameKey = (day, away, home) => `${day}|${away}@${home}`;
 
-// The last picks written this visit: when storage refuses a write (blocked,
-// full), picks still last the visit instead of vanishing.
+// Only when storage refuses a write (blocked, full) do picks live in memory
+// for the visit; otherwise storage is the one source, read fresh each time,
+// so two open tabs never overwrite each other's picks.
 let memory = null;
 
 export function loadPicks() {
@@ -16,8 +17,12 @@ export function loadPicks() {
 }
 
 function savePicks(picks) {
-  memory = structuredClone(picks);
-  try { localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch { /* kept in memory for the visit */ }
+  try {
+    localStorage.setItem(PICKS_KEY, JSON.stringify(picks));
+    memory = null;
+  } catch {
+    memory = structuredClone(picks);
+  }
 }
 
 /** Forget the in-memory copy (tests; a new visit starts from storage). */

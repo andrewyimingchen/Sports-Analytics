@@ -76,3 +76,12 @@ test("seasons from dates, and picks that can no longer settle are set aside", ()
   assert.deepEqual(unsettledDays(picks), ["2027-04-13"]);
   assert.equal(tally(picks).games, 0);
 });
+
+test("a second tab's picks are never overwritten", () => {
+  togglePick("2026-12-21|A@B", "A", "B");  // this tab
+  const other = JSON.parse(store.get("possession-lab-picks-v1"));
+  other["2026-12-21|C@D"] = { pick: "C", model: "D", at: "x" };  // another tab writes
+  store.set("possession-lab-picks-v1", JSON.stringify(other));
+  togglePick("2026-12-21|E@F", "E", "F");  // this tab again
+  assert.deepEqual(Object.keys(loadPicks()).sort(), ["2026-12-21|A@B", "2026-12-21|C@D", "2026-12-21|E@F"]);
+});

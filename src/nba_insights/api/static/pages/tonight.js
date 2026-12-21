@@ -151,7 +151,10 @@ export function notableGames(results, shown = RECAP_SHOWN) {
 export function recapHTML(day, points, title) {
   const summary = [`Picked <b>${day.correct} of ${day.games}</b> winners`];
   const mine = loadPicks();
-  const yours = tally(mine, day.date);
+  // counted on exactly the recap's games, so the day's verdict can't depend
+  // on which request (recap or schedule) settled a pick first
+  const shownKeys = new Set((day.results || []).map(game => gameKey(day.date, game.away, game.home)));
+  const yours = tally(Object.fromEntries(Object.entries(mine).filter(([key]) => shownKeys.has(key))));
   const youLine = yours.games
     ? `<p class="recap-you">Beat the model: you <b>${yours.you} of ${yours.games}</b> · the model ${yours.model} of ${yours.games} on your games${yours.you > yours.model ? " — you won the day" : yours.you === yours.model ? " — a tie" : ""}</p>`
     : "";
