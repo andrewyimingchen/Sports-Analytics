@@ -1409,14 +1409,16 @@ def test_tracking_table_shows_25_rows_then_all(page, base_url):
 
 
 def test_games_fold_upcoming_days_after_the_next_slate(page, base_url):
+    TEAMS = {"a": ("T1", "T2"), "b": ("T3", "T4"), "c": ("T5", "T6")}
+
     def game(gid, date, tip):
         return {
             "GAME_ID": gid,
             "GAME_DATE": date,
             "STATUS": "Scheduled",
             "STATUS_TEXT": "7:00 pm ET",
-            "AWAY": "T1",
-            "HOME": "T2",
+            "AWAY": TEAMS[gid][0],
+            "HOME": TEAMS[gid][1],
             "AWAY_PTS": 0,
             "HOME_PTS": 0,
             "WINNER": "",
@@ -1433,12 +1435,20 @@ def test_games_fold_upcoming_days_after_the_next_slate(page, base_url):
         ],
     }
     page.context.route("**/games?*", lambda route: route.fulfill(json=schedule))
+    slate = [{**TONIGHT_GAMES[0], "away": "T1", "home": "T2"}]  # game a only
+    held = []
+    page.context.route("**/league/tonight", held.append)  # answered later
     _open(page, base_url, "games")
     page.wait_for_selector(".game-row.upcoming")
     folded = page.locator("details.game-day")
     assert folded.count() == 2
     assert page.locator(".game-row.upcoming:visible").count() == 1
+    # the viewer opens one; the win chances arriving re-render without closing it
     folded.first.locator("summary").click()
+    assert page.locator(".game-row.upcoming:visible").count() == 2
+    page.wait_for_timeout(300)
+    held[0].fulfill(json=_tonight(slate))
+    page.wait_for_selector(".game-row.upcoming .game-pick:not(.muted)")
     assert page.locator(".game-row.upcoming:visible").count() == 2
 
 
@@ -1455,3 +1465,34 @@ def test_pulse_points_record_shows_one_tile_while_windows_match(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector(".track-points .track-stats div")
     assert page.locator(".track-points .track-stats div").count() == 1
+
+
+def test_games_keep_a_predicted_day_open(page, base_url):
+    def game(gid, date, tip, away, home):
+        return {
+            "GAME_ID": gid,
+            "GAME_DATE": date,
+            "STATUS": "Scheduled",
+            "STATUS_TEXT": "",
+            "AWAY": away,
+            "HOME": home,
+            "AWAY_PTS": 0,
+            "HOME_PTS": 0,
+            "WINNER": "",
+            "TOP_SCORER": "",
+            "TIPOFF": tip,
+        }
+
+    schedule = {
+        "season": "2026-27",
+        "games": [
+            game("a", "2026-12-21", "2026-12-21T20:00:00+00:00", "T1", "T2"),
+            game("b", "2026-12-22", "2026-12-23T00:00:00+00:00", "T3", "T4"),
+        ],
+    }
+    page.context.route("**/games?*", lambda route: route.fulfill(json=schedule))
+    predicted = [{**TONIGHT_GAMES[0], "away": "T3", "home": "T4"}]
+    page.context.route("**/league/tonight", lambda route: route.fulfill(json=_tonight(predicted)))
+    _open(page, base_url, "games")
+    page.wait_for_selector(".game-row.upcoming .game-pick:not(.muted)")
+    assert page.locator("details.game-day").count() == 0
