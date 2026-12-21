@@ -350,6 +350,16 @@ class FakeNBAClient:
         raise UpstreamError("draft history unavailable in fixture")
 
 
+@pytest.fixture(autouse=True)
+def _empty_projection_memo():
+    """Every test starts with no memoized matchup projections."""
+    from nba_insights.api.routers import predictions
+
+    predictions._ROTATION_MEMO.clear()
+    yield
+    predictions._ROTATION_MEMO.clear()
+
+
 @pytest.fixture
 def api():
     app.dependency_overrides[get_client] = FakeNBAClient
@@ -1604,3 +1614,78 @@ def test_drift_endpoint_serves_a_generated_report_with_a_replaced_holdout(api, m
     assert body["reference"]["source"] == "season_before_recent_window"
     assert body["holdout_reference"] == {"log_loss": 0.63}
     assert body["drift"]["reference_log_loss"] == body["reference"]["log_loss"]
+
+
+def test_matchup_players_reuse_projections_until_the_data_changes(api_with_models, monkeypatch):
+    from nba_insights.api.routers import predictions
+
+    fetched = {"game_finder/P/2026-27": "2026-12-21T06:00:00+00:00"}
+
+    def freshness(client, key, season):
+        stamp = fetched.get(key.replace(season, "2026-27"), "2026-12-21T06:00:00+00:00")
+        stale = key.startswith("game_finder/T/") and fetched.get("team_stale", False)
+        return {"fetched_at": stamp, "age_seconds": 0.0, "stale": stale}
+
+    monkeypatch.setattr(predictions, "cache_freshness", freshness)
+    monkeypatch.setattr(
+        predictions,
+        "_log_version",
+        lambda client, key: freshness(client, key, key.rsplit("/", 1)[1])["fetched_at"],
+    )
+    monkeypatch.setattr(predictions, "_ROTATION_MEMO", {})
+    model = FakePointsModel()  # one loaded model per process, as get_points_model serves
+    app.dependency_overrides[get_points_model] = lambda: model
+    calls = []
+    real = predictions._project_sides
+    monkeypatch.setattr(
+        predictions, "_project_sides", lambda *args: calls.append(args[3:5]) or real(*args)
+    )
+    params = {"home": "T1", "away": "T4", "top": 2}
+    first = api_with_models.get("/predict/matchup-players", params=params).json()
+    again = api_with_models.get("/predict/matchup-players", params=params).json()
+    assert calls == [("T1", "T4")] and again == first
+    # a different request is its own entry
+    api_with_models.get("/predict/matchup-players", params={**params, "home_missing_min": 20})
+    assert len(calls) == 2
+    # staleness is read every call, never from the memo
+    fetched["team_stale"] = True
+    assert api_with_models.get("/predict/matchup-players", params=params).json()["stale"] is True
+    assert len(calls) == 2
+    # a refreshed player log recomputes
+    fetched["game_finder/P/2026-27"] = "2026-12-21T18:00:00+00:00"
+    api_with_models.get("/predict/matchup-players", params=params)
+    assert len(calls) == 3
+
+    # a log refreshed while this request read it: computed, but not memoized
+    def moving(client, key):
+        if key.startswith("game_finder/P/") and not fetched.get("moved"):
+            fetched["moved"] = True  # the version read before the data is the old one
+            old = fetched["game_finder/P/2026-27"]
+            fetched["game_finder/P/2026-27"] = "2026-12-21T19:05:00+00:00"
+            return old
+        return freshness(client, key, key.rsplit("/", 1)[1])["fetched_at"]
+
+    monkeypatch.setattr(predictions, "_log_version", moving)
+    api_with_models.get("/predict/matchup-players", params=params)
+    api_with_models.get("/predict/matchup-players", params=params)
+    assert len(calls) == 5  # the first read moved: both computed, the second memoized
+    api_with_models.get("/predict/matchup-players", params=params)
+    assert len(calls) == 5
+    # a different model object (a reload) never reuses another model's projections
+    app.dependency_overrides[get_points_model] = FakePointsModel
+    api_with_models.get("/predict/matchup-players", params=params)
+    assert len(calls) == 6
+
+
+def test_log_version_reads_only_the_timestamp(tmp_path):
+    from nba_insights.api.routers.predictions import _log_version
+    from nba_insights.store.cache import Cache
+
+    class Client:
+        cache = Cache(tmp_path / "cache.db")
+
+    Client.cache.put("game_finder/P/2026-27", pd.DataFrame({"A": [1]}))
+    stamp = _log_version(Client(), "game_finder/P/2026-27")
+    assert stamp == Client.cache.entry_info("game_finder/P/2026-27")["fetched_at"]
+    assert _log_version(Client(), "missing") is None
+    assert _log_version(object(), "game_finder/P/2026-27") is None
