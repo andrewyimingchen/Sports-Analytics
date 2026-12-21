@@ -849,15 +849,21 @@ def test_injury_adjusted_scorers_drop_out_players_and_pass_missing_minutes(monke
     side = projections.injury_adjusted_scorers(
         pd.DataFrame(), "T1", pd.Series(dtype=float), True, None, listed
     )
-    assert calls == [None, 44.0]  # usual (league-average absences), then the report's 34 + 10
+    # usual (league-average absences), then the report's 34 + 10 on the training scale
+    assert calls == [None, 44.0 + projections.REPORT_MINUTES_OFFSET]
     assert side["missing_min"] == 44.0 and side["out"] == ["Star"]
     assert [p["player"] for p in side["players"]] == ["Wing", "Guard", "Bench"]  # Star dropped
     wing = side["players"][0]
-    assert wing["projected_points"] == 15.0 + 44 / 20 and wing["usual_points"] == 15.0
+    assert wing["projected_points"] == 15.0 + (44 + projections.REPORT_MINUTES_OFFSET) / 20
+    assert wing["usual_points"] == 15.0
     assert [p["questionable"] for p in side["players"]] == [False, True, False]
     # a team with nobody listed: the report's 0 minutes, nobody dropped
     calls.clear()
     healthy = projections.injury_adjusted_scorers(
         pd.DataFrame(), "T3", pd.Series(dtype=float), False, None, listed
     )
-    assert calls == [None, 0.0] and healthy["out"] == [] and len(healthy["players"]) == 3
+    assert (
+        calls == [None, projections.REPORT_MINUTES_OFFSET]
+        and healthy["out"] == []
+        and len(healthy["players"]) == 3
+    )

@@ -106,6 +106,13 @@ def project_rotation(
 # injury-adjusted list; lower (Questionable) is kept and flagged
 OUT_WEIGHT = 1.0
 MAX_MISSING_MIN = 240.0  # the model input's valid range per team
+# The model's own_missing_min was trained on box-score absences (league mean
+# 57 min per team-game, features._LEAGUE_AVG_MISSING); the injury report lists
+# fewer (mean 38.5 over 306 team-games, Nov 19 - Dec 20, 2026: it leaves out
+# coach's decisions and unlisted rest). Shifting the report onto the training
+# scale fixed the bias (-1.03 -> -0.55 pts) and cut MAE 4.927 -> 4.909 in that
+# backtest; unshifted, a normal report read as a healthier-than-usual night.
+REPORT_MINUTES_OFFSET = 18.5
 
 
 def injury_adjusted_scorers(
@@ -124,7 +131,8 @@ def injury_adjusted_scorers(
     *listed* is analysis.injuries.injured_minutes output (TEAM, PLAYER_ID,
     PLAYER_NAME, STATUS, WEIGHT, EXP_MIN, MISSING_MIN). Players listed Out
     or Doubtful are dropped; the team's weighted minutes out go to the
-    model as ``own_missing_min`` (as the injury-adjusted win chance does),
+    model as ``own_missing_min`` (shifted onto the training scale, see
+    :data:`REPORT_MINUTES_OFFSET`),
     so teammates' minutes and usage rise. ``usual`` is each player's
     projection with league-average absences (what Tonight shows). The rotation
     pool is wider than *top* so replacements can enter.
@@ -137,9 +145,10 @@ def injury_adjusted_scorers(
     out_ids = {int(i) for i in ids[weights >= OUT_WEIGHT].dropna()}
     questionable = {int(i) for i in ids[(weights > 0) & (weights < OUT_WEIGHT)].dropna()}
     missing = float(min(rows["MISSING_MIN"].sum(), MAX_MISSING_MIN)) if len(rows) else 0.0
+    model_missing = min(missing + REPORT_MINUTES_OFFSET, MAX_MISSING_MIN)
     usual = project_rotation(season_games, team, opponent_form, home, model, top=pool)
     adjusted = project_rotation(
-        season_games, team, opponent_form, home, model, top=pool, own_missing_min=missing
+        season_games, team, opponent_form, home, model, top=pool, own_missing_min=model_missing
     )
     usual_points = {p["player_id"]: p["projected_points"] for p in usual}
     players = [
