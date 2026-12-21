@@ -542,3 +542,48 @@ def test_note_scorers_only_before_tip_and_with_a_report():
     )
     before = pd.Timestamp("2026-12-21T20:00Z")
     assert tracker.note_scorers(object(), "2026-12-21", games, pd.DataFrame(), None, before) == []
+
+
+def test_note_scorers_skip_uncovered_games_and_failed_processing(monkeypatch):
+    import nba_insights.injuries as injuries_module
+    from nba_insights.ml import projections
+
+    games = pd.DataFrame(
+        {
+            "GAME_DATE": ["2026-12-21", "2026-12-21"],
+            "TIP_UTC": [pd.Timestamp("2026-12-22T00:00Z")] * 2,
+            "AWAY": ["AAA", "CCC"],
+            "HOME": ["BBB", "DDD"],
+        }
+    )
+    report_at = pd.Timestamp("2026-12-21 14:45")
+    report = pd.DataFrame(
+        {
+            "GAME_DATE": ["2026-12-21"] * 2,
+            "REPORT_AT": [report_at] * 2,
+            "AWAY": ["AAA"] * 2,
+            "HOME": ["BBB"] * 2,
+            "TEAM": ["AAA", "BBB"],
+            "PLAYER": ["Star, A", ""],
+            "STATUS": ["Out", "Available"],
+        }
+    )
+    monkeypatch.setattr(injuries_module, "load_injury_log", lambda client: report)
+    monkeypatch.setattr("nba_insights.ml.performance.PlayerPointsModel.load", lambda path: None)
+    snapshot = pd.DataFrame(index=["AAA", "BBB", "CCC", "DDD"], data={"form_net": 0.0})
+    monkeypatch.setattr("nba_insights.api.shared.snapshot_for_day", lambda day, client: snapshot)
+
+    class Client:
+        def player_games(self, season):
+            return pd.DataFrame()
+
+    monkeypatch.setattr(
+        projections, "injury_adjusted_scorers", lambda *args, **kwargs: {"team": args[1]}
+    )
+    now = pd.Timestamp("2026-12-21T20:00Z")
+    # the report names a player but processing failed (empty players): no projections
+    assert tracker.note_scorers(Client(), "2026-12-21", games, pd.DataFrame(), report_at, now) == []
+    players = pd.DataFrame({"TEAM": ["AAA"], "PLAYER_ID": [1], "WEIGHT": [1.0]})
+    entries = tracker.note_scorers(Client(), "2026-12-21", games, players, report_at, now)
+    assert [e.get("not_in_report", False) for e in entries] == [False, True]  # CCC @ DDD
+    assert [side["team"] for side in entries[0]["sides"]] == ["AAA", "BBB"]

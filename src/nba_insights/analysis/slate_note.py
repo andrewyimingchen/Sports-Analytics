@@ -332,11 +332,13 @@ def _scorers_section(scorers: list[dict] | None) -> list[str]:
     """
     if not scorers:
         return ["Shown before tip-off once an injury report covers the game."]
-    if all(game.get("pending") and not game.get("sides") for game in scorers):
+    if all(set(game.get("pending", [])) >= {game["away"], game["home"]} for game in scorers):
         return ["No team has submitted tonight's injury report yet; refreshed at the next check."]
     out = []
     for game in scorers:
         out.append(f"**{game['away']} @ {game['home']}**")
+        if game.get("not_in_report"):
+            out.append("- Not in the latest injury report yet.")
         if game.get("pending"):
             out.append(f"- Report not submitted yet for {', '.join(game['pending'])}.")
         for side in game.get("sides", []):

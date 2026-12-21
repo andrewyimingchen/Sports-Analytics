@@ -421,6 +421,15 @@ def note_scorers(
         log = load_injury_log(client)
         report = log[(log["GAME_DATE"] == date) & (log["REPORT_AT"] == report_at)]
         pending = set(report.loc[report["STATUS"] == "Not Yet Submitted", "TEAM"])
+        covered = set(zip(report["AWAY"], report["HOME"], strict=True))
+        listed = report[report["PLAYER"].astype(bool)] if "PLAYER" in report else report.iloc[:0]
+        if not listed.empty and players.empty:
+            # the report names players but their minutes couldn't be worked out
+            # (day_injuries degraded): projecting now would treat them as healthy
+            logger.warning(
+                "injury-adjusted scorers skipped: the report's players weren't processed"
+            )
+            return []
         model = PlayerPointsModel.load(POINTS_PATH)
         snapshot = snapshot_for_day(today(), client)
         season_games = client.player_games(calendar_season())
@@ -433,6 +442,10 @@ def note_scorers(
         if home not in snapshot.index or away not in snapshot.index:
             continue
         entry: dict = {"away": away, "home": home, "sides": []}
+        if (away, home) not in covered:
+            # not in this report: absences unknown, which is not nobody out
+            out.append({**entry, "not_in_report": True})
+            continue
         waiting = [team for team in (away, home) if team in pending]
         if waiting:
             entry["pending"] = waiting
