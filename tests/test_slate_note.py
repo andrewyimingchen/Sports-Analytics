@@ -98,7 +98,7 @@ def test_track_record_needs_volume_and_a_better_log_loss():
     assert earned and "150 finished games" in summary
 
 
-def render(home_win=(float("nan"), float("nan")), drift=None) -> tuple[str, str]:
+def render(home_win=(float("nan"), float("nan")), drift=None, record=None) -> tuple[str, str]:
     slate = slate_table(lines_frame(), games_frame(home_win), "2026-11-20")
     return render_note(
         "2026-11-20",
@@ -110,7 +110,54 @@ def render(home_win=(float("nan"), float("nan")), drift=None) -> tuple[str, str]
         previous="2026-11-19",
         following="2026-11-21",
         drift=drift,
+        model_record=record,
     )
+
+
+WINS_DAY = {
+    "date": "2026-11-19",
+    "games": 3,
+    "correct": 2,
+    "log_loss": 0.6012,
+    "results": [
+        {"away": "AAA", "home": "BBB", "correct": True},
+        {"away": "CCC", "home": "DDD", "correct": False},
+        {"away": "EEE", "home": "FFF", "correct": True},
+    ],
+}
+POINTS_DAY = {
+    "date": "2026-11-19",
+    "players": 40,
+    "mae": 5.04,
+    "baseline_mae": 5.31,
+    "bias": 1.62,
+    "within_80": 0.775,
+}
+
+
+def test_note_shows_the_last_game_days_record():
+    _, block = render(record={"wins": WINS_DAY, "points": POINTS_DAY})
+    section = block.split("## Model record")[1].split("## Model health")[0]
+    assert "**Last game day (Thu Nov 19)**" in section
+    assert "- Winners: picked 2 of 3 (log loss 0.601); missed CCC @ DDD." in section
+    assert (
+        "- Points: average miss 5.0 over 40 players (last-10 average: 5.3); "
+        "78% inside the 80% range; projections ran 1.6 points high." in section
+    )
+
+
+def test_note_record_for_its_own_slate_and_never_a_later_day():
+    today = {**WINS_DAY, "date": "2026-11-20"}
+    _, block = render(record={"wins": today, "points": None})
+    assert "**This slate**" in block and "Points:" not in block.split("## Model health")[0]
+    later = {**WINS_DAY, "date": "2026-11-21"}  # rewriting an older note
+    _, block = render(record={"wins": later, "points": {**POINTS_DAY, "date": "2026-11-21"}})
+    assert "No scored game day yet" in block
+
+
+def test_note_without_a_record():
+    _, block = render()
+    assert "## Model record\n\nNo scored game day yet" in block
 
 
 def test_render_note_marks_parlays_unearned_and_links_neighbours():

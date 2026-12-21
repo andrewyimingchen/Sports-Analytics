@@ -476,3 +476,16 @@ def test_load_drift_reads_the_report_and_tolerates_missing_or_bad_files(tmp_path
     assert tracker.load_drift(path) is None  # not a report
     path.write_text('{"drift": {"status": "ok"}}')
     assert tracker.load_drift(path) == {"drift": {"status": "ok"}}
+
+
+def test_last_day_record_never_stops_the_note():
+    from nba_insights.errors import UpstreamError
+
+    class Offline:
+        cache = None
+
+        def schedule(self, season):
+            raise UpstreamError("stats.nba.com timed out")
+
+    snapshots = pd.DataFrame({"GAME_ID": ["g1"]})
+    assert tracker.last_day_record(Offline(), snapshots) is None
