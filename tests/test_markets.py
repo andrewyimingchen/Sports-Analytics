@@ -511,3 +511,15 @@ def test_last_day_record_keeps_winners_when_the_points_feed_fails(monkeypatch):
     monkeypatch.setattr(tracker, "model_track_record", lambda snaps, sched: {"last_day": day})
     record = tracker.last_day_record(PlayersDown(), pd.DataFrame({"GAME_ID": ["g1"]}))
     assert record == {"wins": day, "points": None}
+
+
+def test_report_gaps_warns_once_the_host_is_back(monkeypatch, caplog):
+    run = {"start": "2026-12-10", "end": "2026-12-15", "game_days": 6, "games": 41}
+    old = {"start": "2026-11-01", "end": "2026-11-02", "game_days": 2, "games": 14}
+    monkeypatch.setattr(tracker, "load_snapshots", lambda client: pd.DataFrame())
+    monkeypatch.setattr(tracker, "missed_days", lambda client, snaps: [old, run])
+    with caplog.at_level("WARNING", logger="nba_insights.markets"):
+        recent = tracker.report_gaps(object(), now=pd.Timestamp("2026-12-17T15:00Z"))
+    assert recent == [run]  # the November gap is old news
+    assert "Dec 10–15 (6 game days, 41 games)" in caplog.text
+    assert "Nov" not in caplog.text

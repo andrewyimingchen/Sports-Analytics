@@ -18,7 +18,12 @@ from nba_insights.analysis import (
 )
 from nba_insights.analysis.markets import SNAPSHOT_COLUMNS, snapshot_key
 from nba_insights.analysis.points_record import points_record
-from nba_insights.analysis.track_record import MAX_LEAD, track_record
+from nba_insights.analysis.track_record import (
+    MAX_LEAD,
+    describe_gap,
+    missed_game_days,
+    track_record,
+)
 from nba_insights.api import schemas
 from nba_insights.api.deps import Client, get_outcome_model
 from nba_insights.api.schemas import errors
@@ -259,11 +264,16 @@ def model_track_record(
     cache = getattr(client, "cache", None)
     snapshots = cache.get(snapshot_key(selected)) if cache is not None else None
     schedule_as_of = None
+    missed: list[dict] = []
     if snapshots is None or snapshots.empty:
         snapshots = pd.DataFrame(columns=SNAPSHOT_COLUMNS)
         record = track_record(snapshots, pd.DataFrame())
     else:
-        record = track_record(snapshots, client.schedule(selected))
+        schedule = client.schedule(selected)
+        record = track_record(snapshots, schedule)
+        missed = [
+            {**run, "label": describe_gap(run)} for run in missed_game_days(snapshots, schedule)
+        ]
         freshness = cache_freshness(client, f"schedule/{selected}", selected)
         schedule_as_of = freshness["fetched_at"] if freshness else None
     hours = MAX_LEAD.total_seconds() / 3600
@@ -272,6 +282,7 @@ def model_track_record(
         "season": selected,
         **record,
         "games": picks if include_games else None,
+        "missed_days": missed,
         "schedule_as_of": schedule_as_of,
         "current_season": selected == calendar_season(),
         "max_lead_hours": hours,

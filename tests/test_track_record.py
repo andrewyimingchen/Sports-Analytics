@@ -2,7 +2,12 @@ import pandas as pd
 import pytest
 
 from nba_insights.analysis.markets import SNAPSHOT_COLUMNS
-from nba_insights.analysis.track_record import logged_predictions, track_record
+from nba_insights.analysis.track_record import (
+    describe_gap,
+    logged_predictions,
+    missed_game_days,
+    track_record,
+)
 
 TIPS = {
     "g1": "2026-12-17T00:00Z",  # Dec 16 ET, 7 pm
@@ -97,3 +102,63 @@ def test_track_record_without_snapshots_is_empty():
     record = track_record(pd.DataFrame(columns=SNAPSHOT_COLUMNS), pd.DataFrame())
     assert record["last_day"] is None and record["season_to_date"]["games"] == 0
     assert record["last_logged_at"] is None
+
+
+NOW = pd.Timestamp("2026-12-21T12:00Z")
+
+
+def test_missed_game_days_finds_days_with_no_logged_pick():
+    # Dec 16 and 17 are logged; Dec 18's only game was logged six days early; Dec 20 logged
+    runs = missed_game_days(_snapshots(), _schedule(), now=NOW)
+    assert runs == [{"start": "2026-12-18", "end": "2026-12-18", "game_days": 1, "games": 1}]
+
+
+def test_missed_game_days_joins_consecutive_days_and_ignores_off_days():
+    # only Dec 16 is logged: Dec 17, 18 and 20 are missed; Dec 19 has no games, so
+    # Dec 18 -> Dec 20 are consecutive game days and make one run
+    only_first = _snapshots().query("GAME_ID == 'g1'")
+    runs = missed_game_days(only_first, _schedule(), now=NOW)
+    assert runs == [{"start": "2026-12-17", "end": "2026-12-20", "game_days": 3, "games": 4}]
+
+
+def test_one_unlisted_game_does_not_make_a_day_missed():
+    # Dec 17 has g2 and g3: drop g3's rows, g2 still covers the day
+    snaps = _snapshots().query("GAME_ID != 'g3'")
+    assert all(
+        run["start"] != "2026-12-17" for run in missed_game_days(snaps, _schedule(), now=NOW)
+    )
+
+
+def test_days_not_yet_played_or_before_logging_began_are_not_judged():
+    # before Dec 20's tip, that day isn't judged; nothing before the first snapshot is
+    early = pd.Timestamp("2026-12-20T18:00Z")
+    snaps = _snapshots().query("GAME_ID == 'g5'")  # first snapshot Dec 20
+    assert missed_game_days(snaps, _schedule(), now=early) == []
+    assert missed_game_days(pd.DataFrame(columns=SNAPSHOT_COLUMNS), _schedule(), now=NOW) == []
+
+
+def test_describe_gap():
+    assert describe_gap(
+        {"start": "2026-12-10", "end": "2026-12-15", "game_days": 6, "games": 41}
+    ) == ("Dec 10–15 (6 game days, 41 games)")
+    assert describe_gap(
+        {"start": "2026-12-31", "end": "2027-01-02", "game_days": 3, "games": 20}
+    ) == ("Dec 31–Jan 2 (3 game days, 20 games)")
+    assert describe_gap(
+        {"start": "2026-12-18", "end": "2026-12-18", "game_days": 1, "games": 1}
+    ) == ("Dec 18 (1 game day, 1 game)")
+
+
+def test_a_day_with_prices_but_no_model_value_is_not_downtime():
+    snaps = _snapshots()
+    # Dec 18: the tracker ran 2 h before tip, but the model was unavailable
+    no_model = _snap("g4", "2026-12-18T22:00Z", None)
+    snaps = pd.concat([snaps, pd.DataFrame([no_model]).reindex(columns=SNAPSHOT_COLUMNS)])
+    assert missed_game_days(snaps, _schedule(), now=NOW) == []
+
+
+def test_a_day_is_judged_only_after_its_last_tip():
+    # Dec 17 tips at 00:30Z and 03:00Z (Dec 18 UTC); only g1 is logged
+    only_first = _snapshots().query("GAME_ID == 'g1'")
+    between = pd.Timestamp("2026-12-18T01:00Z")  # after the first tip, before the last
+    assert missed_game_days(only_first, _schedule(), now=between) == []

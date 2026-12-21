@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from nba_insights.analysis.injuries import EASTERN
+from nba_insights.analysis.track_record import describe_gap
 
 NOTE_START = "%% possession-lab:start %%"
 NOTE_END = "%% possession-lab:end %%"
@@ -300,6 +301,29 @@ def _health_section(drift: dict | None, now: pd.Timestamp) -> list[str]:
     return lines
 
 
+GAP_NOTE_WINDOW = pd.Timedelta(days=7)
+
+
+def _gap_callout(gaps: list[dict] | None, date: str) -> list[str]:
+    """Warning for downtime that ended in the week up to *date* (else nothing)."""
+    day = pd.Timestamp(date)
+    recent = [
+        run
+        for run in gaps or []
+        if day - GAP_NOTE_WINDOW <= pd.Timestamp(run["end"]) <= day
+        and pd.Timestamp(run["start"]) <= day
+    ]
+    if not recent:
+        return []
+    spans = "; ".join(describe_gap(run) for run in recent)
+    return [
+        "> [!warning] Tracker gap",
+        f"> No snapshots were logged for {spans}: the host was likely off, so those games "
+        "have no logged picks or closing lines.",
+        "",
+    ]
+
+
 def _record_section(record: dict | None, date: str) -> list[str]:
     """How the model's logged pre-game calls did on the latest scored game day.
 
@@ -358,6 +382,7 @@ def render_note(
     following: str | None = None,
     drift: dict | None = None,
     model_record: dict | None = None,
+    gaps: list[dict] | None = None,
 ) -> tuple[str, str]:
     """(frontmatter, generated block) for one game day's note.
 
@@ -366,6 +391,9 @@ def render_note(
     or empty. *previous* / *following* are adjacent game dates for links.
     *drift* is the pipeline's drift report (``drift.json``), if any.
     *model_record* is the latest scored game day (see :func:`_record_section`).
+    *gaps* are runs of game days with no logged picks
+    (analysis.track_record.missed_game_days); those ending in the week up
+    to *date* get a warning.
     """
     final = bool(len(slate)) and slate["HOME_WIN"].notna().all()
     earned, record = track_record(scorecard)
@@ -423,6 +451,7 @@ def render_note(
         "",
         "## Model record",
         "",
+        *_gap_callout(gaps, date),
         *_record_section(model_record, date),
         "",
         "## Model health",

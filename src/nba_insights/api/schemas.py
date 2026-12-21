@@ -155,6 +155,14 @@ class TrackRecordRecent(TrackRecordSummary):
     days: int
 
 
+class MissedGameDays(Schema):
+    start: str
+    end: str
+    game_days: int
+    games: int
+    label: str = Field(description="e.g. 'Dec 10–15 (6 game days, 41 games)'.")
+
+
 class TrackRecord(Schema):
     season: str
     since: str | None = Field(description="Date of the first scored game.")
@@ -165,6 +173,10 @@ class TrackRecord(Schema):
         description="Finished games left out: last prediction logged too long before tip-off."
     )
     last_logged_at: str | None = Field(description="Newest logged prediction for any game.")
+    missed_days: list[MissedGameDays] = Field(
+        default_factory=list,
+        description="Runs of game days with no logged picks (the tracker wasn't running).",
+    )
     games: list[TrackRecordPick] | None = Field(
         default=None, description="Every scored game's pick, with include_games=true."
     )

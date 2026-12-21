@@ -690,6 +690,37 @@ def test_pulse_shows_the_models_track_record(page, base_url):
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
 
 
+def test_pulse_track_record_names_the_tracker_downtime(page, base_url):
+    now = page.evaluate("new Date().toISOString()")
+    gap = {
+        "start": "2026-12-10",
+        "end": "2026-12-15",
+        "game_days": 6,
+        "games": 41,
+        "label": "Dec 10–15 (6 game days, 41 games)",
+    }
+    record = _track_record(now, missed_days=[gap])
+    page.context.route("**/league/track-record?*", lambda route: route.fulfill(json=record))
+    _open(page, base_url, "pulse")
+    panel = page.wait_for_selector(".track-record")
+    assert "the tracker wasn't running: Dec 10–15 (6 game days, 41 games)" in panel.inner_text()
+
+
+def test_pulse_explains_an_empty_track_record_by_the_downtime(page, base_url):
+    gap = {
+        "start": "2026-10-21",
+        "end": "2026-10-25",
+        "game_days": 5,
+        "games": 40,
+        "label": "Oct 21–25 (5 game days, 40 games)",
+    }
+    record = _track_record(None, last_day=None, missed_days=[gap])
+    page.context.route("**/league/track-record?*", lambda route: route.fulfill(json=record))
+    _open(page, base_url, "pulse")
+    note = page.wait_for_selector(".track-record .track-note")
+    assert "No picks were logged for Oct 21–25" in note.inner_text()
+
+
 def test_pulse_track_record_warns_when_logging_stopped(page, base_url):
     page.context.route(
         "**/league/track-record?*",
