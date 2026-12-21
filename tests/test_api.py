@@ -1344,7 +1344,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v48" in service_worker.text
+    assert "nba-insights-shell-v49" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text
@@ -1689,3 +1689,15 @@ def test_log_version_reads_only_the_timestamp(tmp_path):
     assert stamp == Client.cache.entry_info("game_finder/P/2026-27")["fetched_at"]
     assert _log_version(Client(), "missing") is None
     assert _log_version(object(), "game_finder/P/2026-27") is None
+
+
+def test_app_files_are_revalidated_on_every_load(api):
+    for path in ("/app/", "/app/render.js", "/app/pages/tonight.js", "/app/sw.js"):
+        response = api.get(path)
+        assert response.status_code == 200, path
+        assert response.headers["cache-control"] == "no-cache", path
+    # an unchanged file is a cheap 304
+    first = api.get("/app/render.js")
+    again = api.get("/app/render.js", headers={"If-None-Match": first.headers["etag"]})
+    assert again.status_code == 304
+    assert 'cache: "no-cache"' in api.get("/app/sw.js").text
