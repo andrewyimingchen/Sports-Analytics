@@ -1010,6 +1010,18 @@ def test_games_group_by_day_with_odds_and_model_picks(page, base_url):
     assert widths == ["0px", "0px", "0px"]
 
 
+def test_games_flag_stale_win_chances(page, base_url):
+    stale = _tonight(
+        [{**TONIGHT_GAMES[0], "away": "T4", "home": "T3"}],
+        stale=True,
+        data_as_of="2026-12-12T11:00:00+00:00",
+    )
+    page.context.route("**/league/tonight", lambda route: route.fulfill(json=stale))
+    _open(page, base_url, "games")
+    note = page.wait_for_selector(".game-note.stale-note")
+    assert "latest refresh failed" in note.inner_text()
+
+
 def test_games_without_overlays_still_list_the_schedule(page, base_url):
     page.context.route("**/league/tonight", lambda route: route.fulfill(status=500, json={}))
     page.context.route("**/league/track-record?*", lambda route: route.fulfill(status=500, json={}))

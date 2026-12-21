@@ -407,6 +407,7 @@ h2.leader-title span { color: var(--muted); font-size: 11px; letter-spacing: .07
 .game-pick.hit > span[aria-hidden] { color: var(--lime); }
 .game-pick.miss > span[aria-hidden] { color: var(--red); }
 .game-extra { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--muted); font: 13px var(--body); }
+.game-note.stale-note { color: var(--orange-2); }
 .game-note { margin: 0; padding: 12px 20px 16px; border-top: 1px solid var(--line-soft); color: var(--muted); font: 12px/1.5 var(--body); }
 .game-story-grid { display: grid; grid-template-columns: 1.15fr .85fr; gap: 12px; margin-top: 12px; }
 .game-story-card { min-width: 0; padding: 22px; }

@@ -13,15 +13,19 @@ let gameData = null;
 // Optional overlays, current season only: the next slate's win chances
 // (/league/tonight) and every logged pick's result (/league/track-record).
 let slateOdds = new Map();
+let oddsStaleSince = null;
 let picks = new Map();
 let gamesRequest = 0;
 
 const dayLabel = date => new Date(`${date}T12:00:00`).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
 const tipTime = game => game.TIPOFF ? new Date(game.TIPOFF).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : escapeHTML(game.STATUS_TEXT || game.STATUS);
 
+// Days follow the viewer's local date of each tip-off, like the times shown
+// (a late Eastern game can fall on the next local day); GAME_DATE otherwise.
+const localDate = game => game.TIPOFF ? new Date(game.TIPOFF).toLocaleDateString("en-CA") : String(game.GAME_DATE);
 function groupByDay(rows) {
   const days = new Map();
-  rows.forEach(game => days.set(String(game.GAME_DATE), [...(days.get(String(game.GAME_DATE)) || []), game]));
+  rows.forEach(game => days.set(localDate(game), [...(days.get(localDate(game)) || []), game]));
   return [...days.entries()];
 }
 
@@ -66,8 +70,11 @@ function renderGames(team = "") {
   const games = (gameData?.games || []).filter(game => !team || game.HOME === team || game.AWAY === team);
   const upcoming = games.filter(game => ["Scheduled", "Live"].includes(game.STATUS)).slice(0, 20);
   const finals = games.filter(game => game.STATUS === "Final").reverse().slice(0, 40);
-  const upcomingNote = slateOdds.size ? '<p class="game-note">Win chances for the next slate only, from team form, rest and home court.</p>' : "";
-  const finalNote = picks.size ? '<p class="game-note">✓ / ✗: the model\'s last pre-game pick, logged before tip-off. "—": no pick was logged for that game.</p>' : "";
+  const staleOdds = slateOdds.size && oddsStaleSince
+    ? `<p class="game-note stale-note">Team data is from ${escapeHTML(oddsStaleSince)}: the latest refresh failed, so these win chances may be out of date.</p>`
+    : "";
+  const upcomingNote = slateOdds.size ? `${staleOdds}<p class="game-note">Pre-game win chances for the next slate only, from team form, rest and home court.</p>` : "";
+  const finalNote = picks.size ? '<p class="game-note">✓ / ✗: the model\'s last pre-game pick, logged before tip-off. "—": no pick counted (none logged within 36 hours of tip-off).</p>' : "";
   $("games-output").innerHTML = section("Upcoming", upcoming, upcomingRow, upcomingNote) + section("Final scores", finals, finalRow, finalNote)
     || '<div class="panel empty-state"><div><h2>No games found</h2><p>Try a different team filter.</p></div></div>';
 }
@@ -81,6 +88,9 @@ async function loadOverlays(request, season) {
   ]);
   if (request !== gamesRequest) return;
   slateOdds = new Map((tonight?.games || []).map(game => [`${game.away}@${game.home}`, game]));
+  oddsStaleSince = tonight?.stale && tonight.data_as_of
+    ? new Date(tonight.data_as_of).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+    : null;
   picks = new Map((record?.games || []).map(pick => [String(pick.game_id), pick]));
   renderGames($("games-team").value);
 }
@@ -89,6 +99,7 @@ async function loadGames() {
   if (gameData) return;
   const request = ++gamesRequest;
   slateOdds = new Map();
+  oddsStaleSince = null;
   picks = new Map();
   try {
     await loadMeta();
