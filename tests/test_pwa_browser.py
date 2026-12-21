@@ -1032,6 +1032,53 @@ def test_games_without_overlays_still_list_the_schedule(page, base_url):
     assert page.locator(".game-note").count() == 0
 
 
+def test_pulse_leaderboards_are_tabs_on_the_phone(page, base_url):
+    _open(page, base_url, "pulse")
+    page.wait_for_selector(".leader-card")
+    cards = page.locator(".leader-card")
+    if page.viewport_size["width"] >= 640:
+        assert page.locator(".leader-tabs").is_hidden()
+        assert page.locator(".leader-card:visible").count() == cards.count()
+        return
+    tabs = page.locator('.leader-tabs [role="tab"]')
+    assert tabs.count() == cards.count() > 1
+    assert page.locator(".leader-card:visible").count() == 1
+    first_title = page.locator(".leader-card:visible .leader-title").inner_text()
+    tabs.nth(1).click()
+    assert tabs.nth(1).get_attribute("aria-selected") == "true"
+    assert page.locator(".leader-card:visible").count() == 1
+    assert page.locator(".leader-card:visible .leader-title").inner_text() != first_title
+    page.locator('.leader-tabs [role="tab"][aria-selected="true"]').focus()
+    page.keyboard.press("ArrowLeft")
+    assert tabs.nth(0).get_attribute("aria-selected") == "true"
+
+
+def test_pulse_landscape_labels_never_overlap(page, base_url):
+    _open(page, base_url, "pulse")
+    page.wait_for_selector(".landscape circle")
+    overlaps = page.evaluate(
+        """(() => {
+          const boxes = [...document.querySelectorAll('.landscape text')]
+            .map(t => t.getBoundingClientRect());
+          let hits = 0;
+          boxes.forEach((a, i) => boxes.slice(i + 1).forEach(b => {
+            const x = a.left < b.right && a.right > b.left;
+            if (x && a.top < b.bottom && a.bottom > b.top) hits++;
+          }));
+          return hits;
+        })()"""
+    )
+    assert overlaps == 0
+    # every dot names its team on hover, labelled or not
+    assert (
+        page.locator(".landscape circle title").count() == page.locator(".landscape circle").count()
+    )
+    size = page.evaluate(
+        "parseFloat(getComputedStyle(document.querySelector('.landscape text')).fontSize)"
+    )
+    assert size >= 11
+
+
 def _flow_pulse(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector("#pulse-content .leader-card")

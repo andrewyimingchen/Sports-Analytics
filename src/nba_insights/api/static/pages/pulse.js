@@ -133,6 +133,41 @@ async function loadTrackRecord(request, season) {
     if (request === pulseRequest && pointsSlot) pointsSlot.innerHTML = pointsRecordHTML(points);
   } catch { /* the rest of the pulse page stands on its own */ }
 }
+// Offense (x) vs defense (y, better up) per team. Narrow screens get their
+// own viewBox so text stays legible; labels are placed greedily (above,
+// below, right, left) and skipped when every spot collides; each dot keeps
+// a tooltip with the numbers either way.
+function landscapeSVG(teams) {
+  const narrow = window.innerWidth < 640;
+  const W = narrow ? 360 : 700, H = narrow ? 400 : 380, pad = narrow ? 26 : 40, r = narrow ? 5 : 7, font = 12;
+  const ortg = teams.map(team => Number(team.form_ortg)), drtg = teams.map(team => Number(team.form_drtg));
+  const [minO, maxO, minD, maxD] = [Math.min(...ortg), Math.max(...ortg), Math.min(...drtg), Math.max(...drtg)];
+  const mean = values => values.reduce((sum, value) => sum + value, 0) / values.length;
+  const x = value => pad + (value - minO) / (maxO - minO || 1) * (W - 2 * pad);
+  const y = value => pad + (value - minD) / (maxD - minD || 1) * (H - 2 * pad);
+  const points = teams.map(team => ({ team: String(team.team), o: Number(team.form_ortg), d: Number(team.form_drtg) }))
+    .map(point => ({ ...point, cx: x(point.o), cy: y(point.d) }));
+  const boxes = points.map(point => [point.cx - r, point.cy - r, point.cx + r, point.cy + r]);
+  const overlaps = box => boxes.some(other => box[0] < other[2] && box[2] > other[0] && box[1] < other[3] && box[3] > other[1]);
+  const labels = points.map(point => {
+    const width = point.team.length * font * 0.62;
+    const spots = [
+      [point.cx, point.cy - r - 4, "middle"], [point.cx, point.cy + r + font + 1, "middle"],
+      [point.cx + r + 4, point.cy + font / 3, "start"], [point.cx - r - 4, point.cy + font / 3, "end"],
+    ];
+    for (const [lx, ly, anchor] of spots) {
+      const left = anchor === "middle" ? lx - width / 2 : anchor === "start" ? lx : lx - width;
+      const box = [left - 1, ly - font + 2, left + width + 1, ly + 2];
+      if (box[0] < 2 || box[2] > W - 2 || box[1] < 2 || box[3] > H - 2 || overlaps(box)) continue;
+      boxes.push(box);
+      return `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${anchor}" fill="#f4f1ea" font-size="${font}">${escapeHTML(point.team)}</text>`;
+    }
+    return "";
+  }).join("");
+  const dots = points.map(point => `<circle cx="${point.cx.toFixed(1)}" cy="${point.cy.toFixed(1)}" r="${r}" fill="#ff5c35"><title>${escapeHTML(point.team)}: offense ${fmt(point.o, 1)}, defense ${fmt(point.d, 1)}</title></circle>`).join("");
+  const ax = x(mean(ortg)).toFixed(1), ay = y(mean(drtg)).toFixed(1);
+  return `<svg class="landscape" viewBox="0 0 ${W} ${H}" role="img" aria-label="Team offense versus defense: offensive rating left to right, defensive rating with better defense at the top; lines mark the league average."><line x1="${ax}" y1="${pad / 2}" x2="${ax}" y2="${H - pad / 2}" stroke="#343c46"/><line x1="${pad / 2}" y1="${ay}" x2="${W - pad / 2}" y2="${ay}" stroke="#343c46"/>${dots}${labels}</svg>`;
+}
 async function loadPulse() {
   if (pulseLoaded) return;
   const request = ++pulseRequest;
@@ -144,7 +179,7 @@ async function loadPulse() {
     pulseLoaded = true;
     const cards = Object.entries(pulseData.leaders).map(([key,rows]) => {
       const stat = leaderStats[key];
-      return `<article class="leader-card"><h2 class="leader-title">${leaderLabels[key] || escapeHTML(key)}<span>${rows.length ? `TOP ${rows.length}` : "No qualifiers"}</span></h2>${rows.map((row,index) => {
+      return `<article class="leader-card${key === Object.keys(pulseData.leaders)[0] ? " selected" : ""}" id="leader-${escapeHTML(key)}" role="tabpanel" aria-labelledby="leader-tab-${escapeHTML(key)}"><h2 class="leader-title">${leaderLabels[key] || escapeHTML(key)}<span>${rows.length ? `TOP ${rows.length}` : "No qualifiers"}</span></h2>${rows.map((row,index) => {
         const name=`${escapeHTML(row.PLAYER_NAME)}<small>${escapeHTML(row.TEAM_ABBREVIATION || "—")}</small>`;
         const player=row.PLAYER_ID!=null?`<button class="leader-name entity-link" data-player-id="${Number(row.PLAYER_ID)}" data-player-name="${escapeHTML(row.PLAYER_NAME)}">${name}</button>`:`<span class="leader-name">${name}</span>`;
         return `<div class="leader-row"><span class="leader-rank">0${index+1}</span>${player}<b class="leader-value">${stat.includes("RATING") && Number(row[stat]) > 0 ? "+" : ""}${fmt(row[stat])}</b></div>`;
@@ -156,8 +191,8 @@ async function loadPulse() {
       const net = Number(team.form_net) || 0, width = Math.max(3, Math.abs(net) / maxNet * 100);
       return `<div class="team-form-row"><button class="entity-link" data-team="${escapeHTML(team.team)}"><b>${escapeHTML(team.team)}</b></button><div class="net-bar"><i class="${net < 0 ? "negative" : ""}" style="width:${width}%"></i></div><span>${net >= 0 ? "+" : ""}${fmt(net)}</span><span>${fmt((Number(team.form_win_pct)||0)*100,0)}%</span><span>${team.elo==null?"—":fmt(team.elo,0)}</span></div>`;
     }).join("");
-    const landscapeTeams=teams.filter(team=>team.form_ortg!=null&&team.form_drtg!=null),minO=Math.min(...landscapeTeams.map(team=>Number(team.form_ortg))),maxO=Math.max(...landscapeTeams.map(team=>Number(team.form_ortg))),minD=Math.min(...landscapeTeams.map(team=>Number(team.form_drtg))),maxD=Math.max(...landscapeTeams.map(team=>Number(team.form_drtg)));
-    const landscape=landscapeTeams.length?`<section class="form-board"><div class="form-board-head"><h2>League landscape</h2><span>OFFENSE → · DEFENSE BETTER ↑</span></div><svg class="shot-court" style="min-height:420px" viewBox="0 0 700 400" role="img" aria-label="Team offense versus defense"><line x1="350" y1="20" x2="350" y2="375" stroke="#343c46"/><line x1="25" y1="200" x2="675" y2="200" stroke="#343c46"/>${landscapeTeams.map(team=>{const x=40+(Number(team.form_ortg)-minO)/(maxO-minO||1)*620,y=30+(Number(team.form_drtg)-minD)/(maxD-minD||1)*340;return `<g><circle cx="${x}" cy="${y}" r="11" fill="#ff5c35"/><text x="${x}" y="${y-15}" text-anchor="middle" fill="#f4f1ea" font-size="10">${escapeHTML(team.team)}</text></g>`;}).join("")}</svg></section>`:"";
+    const landscapeTeams=teams.filter(team=>team.form_ortg!=null&&team.form_drtg!=null);
+    const landscape=landscapeTeams.length?`<section class="form-board"><div class="form-board-head"><h2>League landscape</h2><span>OFFENSE → · DEFENSE BETTER ↑ · LINES AT LEAGUE AVERAGE</span></div>${landscapeSVG(landscapeTeams)}</section>`:"";
     const games = pulseData.next_slate || [];
     const slate = games.length ? `
       <section class="pulse-slate">
@@ -180,7 +215,7 @@ async function loadPulse() {
     const cutoff=teams.map(team=>team.last_game_date).filter(Boolean).sort().at(-1);
     const cutoffLabel=cutoff?new Date(cutoff).toLocaleDateString(undefined,{year:"numeric",month:"short",day:"numeric"}):"date unavailable";
     $("pulse-context").innerHTML=`<span><b>${escapeHTML(pulseData.minimum_games)}</b> games minimum</span><span>Team form through <b>${escapeHTML(cutoffLabel)}</b></span>`;
-    $("pulse-content").innerHTML = `${degradedNotice(pulseData.degraded)}${slate}<div class="track-record-slot"></div><div class="leader-grid">${cards}</div><section class="form-board"><div class="form-board-head"><h2>Team form index</h2><span>NET · WIN% · ELO</span></div><div class="team-form-list">${formRows}</div></section>${landscape}`;
+    $("pulse-content").innerHTML = `${degradedNotice(pulseData.degraded)}${slate}<div class="track-record-slot"></div><div class="leader-tabs" role="tablist" aria-label="Leaderboards">${Object.keys(pulseData.leaders).map((key, index) => `<button type="button" role="tab" id="leader-tab-${escapeHTML(key)}" aria-controls="leader-${escapeHTML(key)}" aria-selected="${index === 0}" tabindex="${index === 0 ? 0 : -1}">${leaderLabels[key] || escapeHTML(key)}</button>`).join("")}</div><div class="leader-grid">${cards}</div><section class="form-board"><div class="form-board-head"><h2>Team form index</h2><span>NET · WIN% · ELO</span></div><div class="team-form-list">${formRows}</div></section>${landscape}`;
     if (games.length) loadSlateScorers(request);
     loadTrackRecord(request, $("pulse-season").value);
   } catch (error) { if (request !== pulseRequest) return; $("pulse-content").innerHTML = `<div class="panel empty-state"><div><h2>League pulse unavailable</h2><p class="error">${escapeHTML(error.message)}</p><button class="btn" data-retry="pulse">Retry league data</button></div></div>`; }
@@ -199,5 +234,29 @@ $("pulse-content").addEventListener("click",event=>{
 /** Team abbreviations from the loaded pulse, if any. */
 export const pulseTeams = () => pulseData?.team_form?.map(row => row.team);
 
+// Phone leaderboards: one card at a time behind a tab row (CSS shows every
+// card on wider screens). Arrow keys move between tabs.
+function selectLeader(tab, focus = false) {
+  const list = tab.closest(".leader-tabs");
+  list.querySelectorAll('[role="tab"]').forEach(other => {
+    const selected = other === tab;
+    other.setAttribute("aria-selected", String(selected));
+    other.tabIndex = selected ? 0 : -1;
+    document.getElementById(other.getAttribute("aria-controls"))?.classList.toggle("selected", selected);
+  });
+  if (focus) tab.focus();
+}
+$("pulse-content").addEventListener("click", event => {
+  const tab = event.target.closest('.leader-tabs [role="tab"]');
+  if (tab) selectLeader(tab);
+});
+$("pulse-content").addEventListener("keydown", event => {
+  const tab = event.target.closest('.leader-tabs [role="tab"]');
+  if (!tab || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+  const tabs = [...tab.parentElement.children], index = tabs.indexOf(tab);
+  const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: tabs.length - 1 }[event.key];
+  event.preventDefault();
+  selectLeader(tabs[(next + tabs.length) % tabs.length], true);
+});
 registerPage("pulse", loadPulse);
 registerRetry("pulse", () => { pulseLoaded = false; loadPulse(); });

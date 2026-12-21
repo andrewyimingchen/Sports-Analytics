@@ -27,7 +27,7 @@
     overflow: hidden; }
   .mobile-nav::-webkit-scrollbar { display: none; }
   .mobile-nav button { flex: 1 1 0; min-width: 0; border: 0; border-radius: 11px; background: transparent; color: var(--muted);
-    font: 500 9px var(--mono); text-transform: uppercase; cursor: pointer; }
+    font: 500 11px var(--mono); text-transform: uppercase; cursor: pointer; }
   .mobile-nav button span { display: block; font-size: 15px; margin-bottom: 2px; }
   .mobile-nav button.active { color: var(--night); background: var(--lime); }
 }
@@ -38,7 +38,7 @@
   .feature-section { padding: 70px 0; }.cap-card, .cap-card.large, .cap-card.wide { grid-column: 1/-1; min-height: 240px; }
   .principles { grid-template-columns: 1fr; }.app-head { padding-top: 36px; }.app-head .section-title { font-size: 46px; }
   .app-meta { font-size: 11px; }.analytics-note, .data-context { font-size: 11px; }
-  .panel-kicker, .subhead span, .form-board-head span, .field label, .control label { font-size: 10px; }
+  .panel-kicker, .subhead span, .form-board-head span, .field label, .control label { font-size: 11px; }
   .profile-hero { grid-template-columns: 130px 1fr; min-height: 200px; }.player-photo { height: 180px; }
   .profile-identity { padding: 20px 14px 20px 0; }.profile-identity .profile-name { font-size: 37px; }
   .profile-body { padding: 17px; }.stat { padding: 13px 9px; }.stat b { font-size: 23px; }
@@ -51,6 +51,11 @@
   .team-row { gap: 8px; }.team-name { font-size: 47px; }.probability b { font-size: 88px; }
   .footer-inner { align-items: flex-start; flex-direction: column; }.ticker-track { animation-duration: 18s; }
   .leader-grid { grid-template-columns: 1fr; }.compare-picker { grid-template-columns: 1fr; }
+  .leader-tabs { display: flex; gap: 6px; margin: 0 0 10px; overflow-x: auto; scrollbar-width: none; }
+  .leader-tabs [role="tab"] { flex: none; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px;
+    background: var(--panel); color: var(--muted); font: 600 13px var(--body); }
+  .leader-tabs [role="tab"][aria-selected="true"] { border-color: var(--orange); color: var(--paper); }
+  .leader-grid .leader-card:not(.selected) { display: none; }
   .vs-small { display: none; }.compare-output { --compare-label: 74px; padding: 16px; }
   .compare-head, .compare-table-row { grid-template-columns: 74px repeat(2,minmax(0,1fr)); }
   .compare-head div:not(:first-child) { font-size: clamp(15px,4.6vw,24px); }
@@ -72,7 +77,7 @@
   .data-toolbar { align-items: stretch; flex-direction: column; }
   .data-toolbar .select-wrap { width: 100%; }
   .forecast-row { min-width: 0; grid-template-columns: 36px 42px minmax(92px,1fr) 62px 62px;
-    font-size: 10px; }
+    font-size: 11px; }
   .forecast-row > :nth-child(4), .forecast-row > :nth-child(7) { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; } }
@@ -91,7 +96,7 @@
   .pulse-court { width: 48%; height: 65%; opacity: .36; mask-image: linear-gradient(90deg, transparent, black); }
   .pulse-filters { gap: 12px; margin-top: 20px; }
   #pulse-season { width: 99px; padding-left: 10px; font-size: 12px; }
-  #pulse-context { font-size: 10px; }
+  #pulse-context { font-size: 11px; }
 }
 @media (max-width: 640px) {
   .scorer-grid { grid-template-columns: 1fr; }
