@@ -541,4 +541,34 @@ details.game-day > summary small { color: var(--muted); font: 11px var(--mono); 
 .tracking-row[hidden] { display: none; }
 .recap-games li[hidden] { display: none; }
 .recap-more { display: block; margin: 0 0 10px; }
+/* Beat the model */
+button.tonight-team { position: relative; margin: 0; padding: 6px 8px; border: 1px solid transparent; border-radius: 12px;
+  background: none; color: var(--muted); font: inherit; text-align: left; cursor: pointer; }
+button.tonight-team { justify-self: start; }
+button.tonight-team.home { justify-self: end; text-align: right; }
+button.tonight-team:hover:not(:disabled) { border-color: var(--line); }
+button.tonight-team:disabled { cursor: default; }
+button.tonight-team.picked { border-color: var(--lime); background: rgba(199, 255, 74, .07); animation: pick-pop .28s ease-out; }
+.pick-label { color: var(--lime); font: 600 10px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.beat-strip { margin: 0 0 14px; padding: 10px 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); font: 13px var(--body); }
+.beat-strip span { margin-right: 8px; color: var(--lime); font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.beat-strip b { color: var(--paper); font-family: var(--mono); }
+.recap-you { margin: -6px 0 12px; color: var(--paper); font: 13px var(--body); }
+.recap-you b { color: var(--lime); }
+.recap-yours { margin-left: 8px; font: 600 11px var(--mono); }
+.recap-yours.hit { color: var(--lime); }
+.recap-yours.miss { color: var(--red); }
+
+/* Motion with meaning: bars fill in, results land, picks pop (all off under reduced motion) */
+@keyframes bar-fill { from { transform: scaleX(0); } }
+@keyframes tick-in { from { opacity: 0; transform: translateY(-3px); } }
+@keyframes mark-pop { 0% { transform: scale(0); } 70% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes pick-pop { 0% { transform: scale(.94); } 60% { transform: scale(1.04); } 100% { transform: scale(1); } }
+.tonight-bar { transform-origin: left center; animation: bar-fill .7s cubic-bezier(.2, .7, .2, 1) both; }
+.range-bar::before { transform-origin: left center; animation: bar-fill .6s cubic-bezier(.2, .7, .2, 1) .15s both; }
+.range-bar::after { animation: tick-in .3s ease-out .55s both; }
+.recap-mark { display: inline-block; animation: mark-pop .35s ease-out both; animation-delay: calc(var(--i, 0) * 70ms); }
+@media (prefers-reduced-motion: reduce) {
+  .tonight-bar, .range-bar::before, .range-bar::after, .recap-mark, button.tonight-team.picked { animation: none; }
+}
 

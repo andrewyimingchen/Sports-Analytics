@@ -1534,3 +1534,145 @@ def test_recap_shows_the_most_notable_games_first(page, base_url):
     assert more.inner_text() == "Show all 8 games"
     more.click()
     assert recap.locator(".recap-games li:visible").count() == 8
+
+
+def _picks(page):
+    return page.evaluate("JSON.parse(localStorage.getItem('possession-lab-picks-v1') || '{}')")
+
+
+def test_beat_the_model_pick_switch_and_clear(page, base_url):
+    page.clock.set_fixed_time("2026-12-20T15:00:00Z")  # before the 20:00Z first tip
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    page.goto(base_url)
+    card = page.locator(".tonight-card").first
+    card.wait_for()
+    assert "tap a team on any game" in page.inner_text("#beat-strip")
+    home = card.locator('.tonight-team[data-pick="T2"]')
+    home.click()
+    assert home.get_attribute("aria-pressed") == "true"
+    assert "Your pick" in home.text_content()
+    # the model's pick as shown (T1 at 60%) is kept beside yours
+    assert _picks(page) == {
+        "2026-12-20|T1@T2": {**_picks(page)["2026-12-20|T1@T2"], "pick": "T2", "model": "T1"}
+    }
+    assert "your picks are in" in page.inner_text("#beat-strip")
+    away = card.locator('.tonight-team[data-pick="T1"]')
+    away.click()
+    assert away.get_attribute("aria-pressed") == "true"
+    assert home.get_attribute("aria-pressed") == "false"
+    away.click()  # tapping your pick again clears it
+    assert _picks(page) == {}
+    # a reload shows the saved pick
+    card.locator('.tonight-team[data-pick="T2"]').click()
+    page.reload()
+    page.locator('.tonight-team[data-pick="T2"][aria-pressed="true"]').wait_for()
+
+
+def test_beat_the_model_picks_lock_at_tip_off(page, base_url):
+    page.clock.set_fixed_time("2026-12-20T21:00:00Z")  # the first game has tipped
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    page.goto(base_url)
+    cards = page.locator(".tonight-card")
+    cards.first.wait_for()
+    assert cards.first.locator(".tonight-team").first.is_disabled()
+    second = cards.nth(1).locator(".tonight-team").first
+    assert not second.is_disabled()
+    # left open past the second game's tip: a tap is refused and the buttons lock
+    page.clock.set_fixed_time("2026-12-21T01:00:00Z")
+    second.click()
+    assert second.is_disabled() and _picks(page) == {}
+
+
+def test_beat_the_model_scores_you_against_the_model(page, base_url):
+    page.clock.set_fixed_time("2026-12-20T14:00:00Z")
+    # picks made on Dec 19: T1 (right; model T2 wrong) and T3 (right; model T4 wrong)
+    page.add_init_script(
+        """localStorage.setItem('possession-lab-picks-v1', JSON.stringify({
+          '2026-12-19|T1@T2': {pick: 'T1', model: 'T2', at: '2026-12-19T20:00:00Z'},
+          '2026-12-19|T3@T4': {pick: 'T3', model: 'T4', at: '2026-12-19T20:01:00Z'},
+          '2026-12-17|A1@H1': {pick: 'H1', model: 'A1', at: '2026-12-17T20:00:00Z'}
+        }))"""
+    )
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    page.context.route(
+        "**/league/track-record?*",
+        lambda route: route.fulfill(json=_track_record("2026-12-19T23:45:00Z")),
+    )
+    # Dec 17 isn't in the recap: it settles from the schedule's finals
+    older = {
+        "season": "2026-27",
+        "games": [
+            {
+                "GAME_ID": "x",
+                "GAME_DATE": "2026-12-17",
+                "STATUS": "Final",
+                "STATUS_TEXT": "Final",
+                "AWAY": "A1",
+                "HOME": "H1",
+                "AWAY_PTS": 99,
+                "HOME_PTS": 101,
+                "WINNER": "H1",
+                "TOP_SCORER": "",
+                "TIPOFF": "2026-12-18T00:00:00+00:00",
+            }
+        ],
+    }
+    page.context.route("**/games?*", lambda route: route.fulfill(json=older))
+    page.goto(base_url)
+    recap = page.locator("#tonight-recap-top .tonight-recap")
+    recap.wait_for()
+    you = " ".join(recap.locator(".recap-you").inner_text().split())
+    assert "you 2 of 2" in you and "the model 0 of 2" in you and "you won the day" in you
+    assert recap.locator(".recap-yours.hit").count() == 2
+    page.wait_for_function("document.querySelector('#beat-strip').innerText.includes('3/3')")
+    strip = " ".join(page.inner_text("#beat-strip").split())
+    assert "You 3/3" in strip and "Model 0/3" in strip and "you lead" in strip
+    assert "streak 3" in strip
+
+
+def test_motion_is_off_when_reduced_motion_is_asked(browser, base_url):
+    context = browser.new_context(reduced_motion="reduce")
+    page = context.new_page()
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    page.goto(base_url)
+    page.locator(".tonight-card").first.wait_for()
+    assert (
+        page.evaluate("getComputedStyle(document.querySelector('.tonight-bar')).animationName")
+        == "none"
+    )
+    # numbers read their final value at once
+    assert page.locator(".tonight-team.fav span").first.inner_text() == "60%"
+    context.close()
+
+
+def test_beat_the_model_record_shows_without_games(page, base_url):
+    page.add_init_script(
+        """localStorage.setItem('possession-lab-picks-v1', JSON.stringify({
+          '2026-12-17|A1@H1': {pick: 'H1', model: 'H1', at: '2026-12-17T20:00:00Z', winner: 'H1'}
+        }))"""
+    )
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight([], game_day=None))
+    )
+    page.goto(base_url)
+    page.get_by_role("heading", name="No games scheduled").wait_for()
+    assert "You 1/1" in page.inner_text("#beat-strip")
+
+
+def test_beat_the_model_uses_the_exact_probability_for_the_models_pick(page, base_url):
+    page.clock.set_fixed_time("2026-12-20T15:00:00Z")
+    close = [{**TONIGHT_GAMES[0], "home_win_prob": 0.498}]  # shows 50% home, model leans away
+    page.context.route("**/league/tonight", lambda route: route.fulfill(json=_tonight(close)))
+    page.goto(base_url)
+    # the highlighted favourite is the model's recorded pick
+    assert page.locator(".tonight-team.fav").get_attribute("data-pick") == "T1"
+    page.locator('.tonight-team[data-pick="T2"]').click()
+    assert _picks(page)["2026-12-20|T1@T2"]["model"] == "T1"
