@@ -501,6 +501,14 @@ footer { border-top: 1px solid var(--line-soft); padding: 34px 0 100px; }
 
 /* Players and Matchup landings */
 .landing { padding: 24px 26px; }
+.range-bar { position: relative; display: block; height: 4px; border-radius: 2px; background: var(--line-soft); }
+.range-bar::before { content: ""; position: absolute; inset: 0 calc(100% - var(--hi)) 0 var(--lo); border-radius: 2px;
+  background: rgba(199, 255, 74, .32); }
+.range-bar::after { content: ""; position: absolute; top: -2px; left: calc(var(--mid) - 1px); width: 2px; height: 8px;
+  border-radius: 1px; background: var(--lime); }
+.tonight-scorers li { flex-wrap: wrap; }
+.tonight-scorers li .range-bar { flex: 1 0 100%; margin: 3px 0 4px; }
+.landing-list li .range-bar { grid-column: 2 / -1; margin-top: -4px; }
 .landing-list { margin: 8px 0 0; padding: 0; list-style: none; }
 .landing-list li { display: grid; grid-template-columns: 28px minmax(0,1fr) auto; gap: 12px; align-items: center;
   padding: 10px 0; border-top: 1px solid var(--line-soft); }

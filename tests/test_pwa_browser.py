@@ -953,6 +953,10 @@ def test_tonight_is_the_default_screen(page, base_url):
         "document.querySelector('.tonight-card .tonight-scorers li')?.innerText.includes('Hooper')"
     )
     assert "26.4" in first.locator(".tonight-scorers").inner_text()
+    # the 80% range is drawn on the shared 0-50 scale, the projection marked
+    bar = first.locator(".tonight-scorers .range-bar").first
+    style = bar.get_attribute("style")
+    assert "--mid:52.8%" in style and bar.get_attribute("aria-hidden") == "true"
     chips = first.locator(".why-chip")
     assert chips.count() == 3
     assert chips.first.text_content() == "Rest T1 +6"
@@ -1327,3 +1331,17 @@ def test_primary_flows_have_no_serious_accessibility_violations(page, base_url, 
         if v["impact"] in ("moderate", "serious", "critical")
     ]
     assert not blocking, blocking
+
+
+def test_phone_page_titles_leave_room_for_content(browser, base_url):
+    context = browser.new_context(viewport=PHONE)
+    page = context.new_page()
+    page.goto(f"{base_url}#players")
+    page.locator("#page-players.active").wait_for()
+    head = page.locator("#page-players .app-head").bounding_box()
+    assert head["height"] < 140  # was ~230 with the poster-size title and tagline
+    assert page.locator("#page-players .app-meta").is_hidden()
+    page.goto(f"{base_url}#ask")
+    page.locator("#page-ask.active").wait_for()
+    assert page.locator("#page-ask .app-meta").is_visible()  # says how answers are made
+    context.close()

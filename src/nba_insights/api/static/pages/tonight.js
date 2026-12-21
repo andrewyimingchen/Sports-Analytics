@@ -2,7 +2,7 @@
 // (/league/tonight); each game's projected scorers and the model's last
 // game day fill in afterwards, so the slate is readable as soon as it loads.
 import { $, api, escapeHTML, fmt, surname, easternDay } from "../core.js";
-import { degradedNotice } from "../render.js";
+import { degradedNotice, rangeBar } from "../render.js";
 import { registerPage, registerRetry, showPage } from "../router.js";
 import { openMatchup } from "./matchup.js";
 
@@ -65,7 +65,7 @@ function scorersHTML(data) {
     const players = team.players.slice(0, 2);
     const rows = players.map(player => {
       const range = player.interval_80 ? `<small>${fmt(player.interval_80[0], 0)}–${fmt(player.interval_80[1], 0)}</small>` : "";
-      return `<li><span title="${escapeHTML(player.player)}">${escapeHTML(surname(player.player))}</span><b>${fmt(player.projected_points)}</b>${range}</li>`;
+      return `<li><span title="${escapeHTML(player.player)}">${escapeHTML(surname(player.player))}</span><b>${fmt(player.projected_points)}</b>${range}${rangeBar(player.interval_80, player.projected_points)}</li>`;
     }).join("");
     return `<div><h3>${escapeHTML(team.team)}</h3>${rows ? `<ul>${rows}</ul>` : '<p class="tonight-pending">No recent games</p>'}</div>`;
   };
@@ -194,7 +194,7 @@ async function loadTonight() {
     $("tonight-content").innerHTML = `${degradedNotice(data.degraded)}${stale}
       <div id="tonight-recap-top" hidden></div>
       <div class="tonight-grid">${games.map(game => cardHTML(game, firstTip)).join("")}</div>
-      <p class="tonight-note" id="tonight-scorer-note">Pre-game win chances from team form, rest and home court; games stay here until they're over. Scorers: each team's two highest projections from its usual rotation (80% range in small type); no injury news is used, so check it before tip-off. Chips: percentage points each factor adds to the favorite's edge.</p>
+      <p class="tonight-note" id="tonight-scorer-note">Pre-game win chances from team form, rest and home court; games stay here until they're over. Scorers: each team's two highest projections from its usual rotation (80% range in small type and as a bar on a 0–50 point scale); no injury news is used, so check it before tip-off. Chips: percentage points each factor adds to the favorite's edge.</p>
       <div id="tonight-recap-bottom" hidden></div>`;
     loadScorers(request);
     loadRecap(request, data.season, firstTip);
