@@ -36,7 +36,11 @@
   .hero-desk { margin-inline: -5px; }.spotlight { padding: 18px; }.score-ring { width: 72px; height: 72px; }
   .desk-stats { grid-template-columns: repeat(3,1fr); }.desk-stat { padding: 13px 10px; }
   .feature-section { padding: 70px 0; }.cap-card, .cap-card.large, .cap-card.wide { grid-column: 1/-1; min-height: 240px; }
-  .principles { grid-template-columns: 1fr; }.app-head { padding-top: 36px; }.app-head .section-title { font-size: 46px; }
+  .principles { grid-template-columns: 1fr; }
+  /* phone: the page title is a label, not a poster; content starts above the fold */
+  .app-head { padding: 22px 0 16px; gap: 8px; }.app-head .section-title { font-size: 38px; margin-top: 6px; }
+  .app-head .app-meta { display: none; }
+  #page-ask .app-head .app-meta { display: block; } /* says how answers are made */
   .app-meta { font-size: 11px; }.analytics-note, .data-context { font-size: 11px; }
   .panel-kicker, .subhead span, .form-board-head span, .field label, .control label { font-size: 11px; }
   .profile-hero { grid-template-columns: 130px 1fr; min-height: 200px; }.player-photo { height: 180px; }
@@ -87,12 +91,13 @@
 }
 @media (max-width: 640px) {
   .tonight-grid { grid-template-columns: 1fr; }
-  .tonight-head .section-title { font-size: 52px; }
+  .tonight-head .section-title { font-size: 40px; }
+  .pulse-head .section-title { font-size: 38px; }
   .track-record h2 small { display: block; margin: 4px 0 0; }
   .track-stats { grid-template-columns: 1fr; }
   .track-stats div { display: flex; align-items: baseline; gap: 10px; padding: 8px 12px; }
   .track-stats b { font-size: 20px; }
-  .pulse-head { padding: 28px 0 20px; }
+  .pulse-head { padding: 20px 0 14px; }
   .pulse-court { width: 48%; height: 65%; opacity: .36; mask-image: linear-gradient(90deg, transparent, black); }
   .pulse-filters { gap: 12px; margin-top: 20px; }
   #pulse-season { width: 99px; padding-left: 10px; font-size: 12px; }

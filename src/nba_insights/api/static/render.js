@@ -46,3 +46,16 @@ export function seasonNotice(shown, expected, why) {
   if (!shown || !expected || shown === expected) return "";
   return `<p class="degraded-note" role="status"><b>Showing ${escapeHTML(shown)}</b> ${escapeHTML(why)}</p>`;
 }
+
+// One fixed points scale for every projection range bar, so a range reads
+// the same on any card or list (a few 40+ nights clip at the end).
+export const RANGE_SCALE_MAX = 50;
+
+/** A projection's 80% range as a thin bar with the projection marked; the
+ *  numbers stay in text beside it, so the bar is decorative. */
+export function rangeBar(interval, projected, max = RANGE_SCALE_MAX) {
+  if (!interval) return "";
+  const pct = value => Math.max(0, Math.min(100, (Number(value) / max) * 100)).toFixed(1);
+  return `<i class="range-bar" style="--lo:${pct(interval[0])}%;--hi:${pct(interval[1])}%;--mid:${pct(projected)}%" aria-hidden="true"></i>`;
+}
+

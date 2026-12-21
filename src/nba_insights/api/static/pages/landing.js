@@ -1,6 +1,7 @@
 // Landing content for Players and Matchup lab: start from tonight's slate
 // instead of an empty panel. Both read /league/tonight (shared, cached for a
 // few minutes); Players also asks /predict/matchup-players per game.
+import { rangeBar } from "../render.js";
 import { $, api, easternDay, escapeHTML, fmt } from "../core.js";
 
 const SLATE_TTL_MS = 5 * 60 * 1000;
@@ -59,13 +60,13 @@ function scorersHTML(slate, scorers) {
   const rows = scorers.players.map((player, index) => {
     const range = player.interval_80 ? `<small>${fmt(player.interval_80[0], 0)}–${fmt(player.interval_80[1], 0)}</small>` : "";
     const when = started(player.tipoff) ? "started" : tipTime(player.tipoff);
-    return `<li><span class="landing-rank">${String(index + 1).padStart(2, "0")}</span><button type="button" class="entity-link landing-player" data-player-id="${Number(player.player_id)}" data-player-name="${escapeHTML(player.player)}"><b>${escapeHTML(player.player)}</b><small>${escapeHTML(player.team)} ${player.home ? "vs" : "@"} ${escapeHTML(player.opponent)} · ${escapeHTML(when)}</small></button><span class="landing-pts">${fmt(player.projected_points)}${range}</span></li>`;
+    return `<li><span class="landing-rank">${String(index + 1).padStart(2, "0")}</span><button type="button" class="entity-link landing-player" data-player-id="${Number(player.player_id)}" data-player-name="${escapeHTML(player.player)}"><b>${escapeHTML(player.player)}</b><small>${escapeHTML(player.team)} ${player.home ? "vs" : "@"} ${escapeHTML(player.opponent)} · ${escapeHTML(when)}</small></button><span class="landing-pts">${fmt(player.projected_points)}${range}</span>${rangeBar(player.interval_80, player.projected_points)}</li>`;
   }).join("");
   const stale = scorers.stale ? '<p class="landing-note stale-note">The latest player-data refresh failed, so these projections may be out of date.</p>' : "";
   const missing = scorers.failed
     ? `<p class="landing-note stale-note">Projections were unavailable for ${scorers.failed} of ${slate.games.length} games, so players from those games are missing.</p>`
     : "";
-  return `<div class="landing" data-landing data-rendered-at="${Date.now()}"><div class="subhead"><h2>${slateName(slate)}: top projected scorers</h2><span>${escapeHTML(dayLabel(slate.games[0].tipoff))}</span></div><ol class="landing-list">${rows}</ol>${staleSlateNote(slate)}${stale}${missing}<p class="landing-note">Projected points with an 80% range, assuming each team's usual rotation; check injury news. Pick a player for the full profile, or search for anyone, current or retired.</p></div>`;
+  return `<div class="landing" data-landing data-rendered-at="${Date.now()}"><div class="subhead"><h2>${slateName(slate)}: top projected scorers</h2><span>${escapeHTML(dayLabel(slate.games[0].tipoff))}</span></div><ol class="landing-list">${rows}</ol>${staleSlateNote(slate)}${stale}${missing}<p class="landing-note">Projected points with an 80% range (bars on a 0–50 point scale), assuming each team's usual rotation; check injury news. Pick a player for the full profile, or search for anyone, current or retired.</p></div>`;
 }
 
 export async function loadPlayersLanding() {
