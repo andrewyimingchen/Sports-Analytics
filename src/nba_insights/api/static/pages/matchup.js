@@ -160,6 +160,9 @@ async function runTonightPick(away, home) {
   await openMatchup(away, home);
   const current = currentMeta()?.current_season;
   if (current && [...$("prediction-season").options].some(option => option.value === current)) $("prediction-season").value = current;
+  // the slate pick is the plain game: no absences carried over from an earlier scenario
+  $("home-missing").value = "0";
+  $("away-missing").value = "0";
   $("go").click();
 }
 

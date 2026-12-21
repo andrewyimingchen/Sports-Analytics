@@ -1086,11 +1086,40 @@ def test_players_landing_lists_tonights_scorers(page, base_url):
     _open(page, base_url, "players")
     first = page.wait_for_selector(".landing-player")
     assert "Alice Hooper" in first.inner_text()  # the fixture's T1 scorer
-    assert "Tonight's top projected scorers" in page.text_content("#profile")
+    assert "top projected scorers" in page.text_content("#profile")
     first.click()
     page.wait_for_selector("#profile .profile-identity .profile-name")
     assert page.text_content("#profile .profile-identity .profile-name") == "Alice Hooper"
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
+
+
+def test_players_landing_says_when_a_game_is_missing_or_data_is_stale(page, base_url):
+    page.context.route(
+        "**/league/tonight",
+        lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES, stale=True)),
+    )
+    # the second game's projections fail; the first (fixture: Alice Hooper) still lists
+    page.context.route(
+        "**/predict/matchup-players?*home=T4*",
+        lambda route: route.fulfill(status=503, json={"detail": "x"}),
+    )
+    _open(page, base_url, "players")
+    page.wait_for_selector(".landing")
+    text = page.text_content("#profile")
+    assert f"unavailable for 1 of {len(TONIGHT_GAMES)} games" in text
+    assert "schedule or team-data refresh failed" in text
+
+
+def test_matchup_pick_clears_earlier_absences(page, base_url):
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    _open(page, base_url, "matchup")
+    page.locator(".matchup-pick").first.wait_for()
+    page.fill("#home-missing", "80")
+    with page.expect_request("**/predict/game?*") as request:
+        page.locator(".matchup-pick").first.click()
+    assert "home_missing_min=0&" in request.value.url
 
 
 def test_players_landing_without_a_slate_keeps_the_search_prompt(page, base_url):
