@@ -57,6 +57,63 @@ def logged_predictions(
     )
 
 
+def missed_game_days(
+    snapshots: pd.DataFrame,
+    schedule: pd.DataFrame,
+    *,
+    max_lead: pd.Timedelta = MAX_LEAD,
+    now: pd.Timestamp | None = None,
+) -> list[dict[str, Any]]:
+    """Runs of game days the markets job logged nothing for (the host was down).
+
+    A game day is missed when none of its games has a prediction logged
+    within *max_lead* before tip-off; one unlisted market can't make a day
+    missed, and days without games never count, so the All-Star break is
+    not a gap. Only days after the first logged snapshot whose first game
+    has tipped by *now* are judged. Consecutive missed game days (in
+    schedule order) form one run: ``start``, ``end`` (YYYY-MM-DD),
+    ``game_days`` and ``games``. Oldest first.
+    """
+    if snapshots.empty or schedule.empty or "SNAPSHOT_AT" not in snapshots.columns:
+        return []
+    now = now or pd.Timestamp.now(tz="UTC")
+    games = schedule_games(schedule)
+    first = pd.Timestamp(snapshots["SNAPSHOT_AT"].min())
+    games = games[(games["TIP_UTC"] > first)]
+    days = games.groupby("GAME_DATE").agg(first_tip=("TIP_UTC", "min"), games=("GAME_ID", "size"))
+    days = days[days["first_tip"] <= now].sort_index()
+    if days.empty:
+        return []
+    covered_ids = set(logged_predictions(snapshots, max_lead)["GAME_ID"])
+    covered = games[games["GAME_ID"].isin(covered_ids)]["GAME_DATE"].unique()
+    days["missed"] = ~days.index.isin(covered)
+    runs: list[dict[str, Any]] = []
+    for date, day in days.iterrows():
+        if not day["missed"]:
+            continue
+        previous = days.index.get_loc(date) - 1
+        if runs and previous >= 0 and days.index[previous] == runs[-1]["end"]:
+            runs[-1].update(end=date, game_days=runs[-1]["game_days"] + 1)
+            runs[-1]["games"] += int(day["games"])
+        else:
+            runs.append({"start": date, "end": date, "game_days": 1, "games": int(day["games"])})
+    return runs
+
+
+def describe_gap(run: dict[str, Any]) -> str:
+    """'Dec 9-16 (8 game days, 58 games)' for a :func:`missed_game_days` run."""
+    start, end = pd.Timestamp(run["start"]), pd.Timestamp(run["end"])
+    if start == end:
+        span = f"{start:%b} {start.day}"
+    elif start.month == end.month:
+        span = f"{start:%b} {start.day}–{end.day}"
+    else:
+        span = f"{start:%b} {start.day}–{end:%b} {end.day}"
+    days = "1 game day" if run["game_days"] == 1 else f"{run['game_days']} game days"
+    games = "1 game" if run["games"] == 1 else f"{run['games']} games"
+    return f"{span} ({days}, {games})"
+
+
 def _summary(scored: pd.DataFrame) -> dict[str, Any]:
     if scored.empty:
         return {"games": 0, "correct": 0, "accuracy": None, "log_loss": None, "brier": None}

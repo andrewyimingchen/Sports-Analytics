@@ -115,7 +115,10 @@ async function loadTrackRecord(request, season) {
       notices.push(`${data.results_pending} recent ${data.results_pending === 1 ? "game has" : "games have"} no final score yet${asOf}, so ${data.results_pending === 1 ? "it isn't" : "they aren't"} scored.`);
     }
     const stale = notices.map(text => `<p class="track-note stale-note">${escapeHTML(text)}</p>`).join("");
-    const skipped = data.logged_too_early ? ` ${data.logged_too_early} finished games are left out: their last prediction was logged more than ${fmt(data.max_lead_hours, 0)} hours before tip-off.` : "";
+    const gaps = (data.missed_days || []).map(run => run.label).join("; ");
+    const skipped = data.logged_too_early
+      ? ` ${data.logged_too_early} finished games are left out: their last prediction was logged more than ${fmt(data.max_lead_hours, 0)} hours before tip-off${gaps ? ` (the tracker wasn't running: ${escapeHTML(gaps)})` : ""}.`
+      : gaps ? ` No picks were logged for ${escapeHTML(gaps)}: the tracker wasn't running.` : "";
     slot.innerHTML = `<section class="track-record" aria-labelledby="track-record-title">
       <h2 id="track-record-title">Model track record <small>Pre-game picks vs results</small></h2>
       <div class="track-stats">

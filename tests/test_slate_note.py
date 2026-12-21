@@ -98,7 +98,9 @@ def test_track_record_needs_volume_and_a_better_log_loss():
     assert earned and "150 finished games" in summary
 
 
-def render(home_win=(float("nan"), float("nan")), drift=None, record=None) -> tuple[str, str]:
+def render(
+    home_win=(float("nan"), float("nan")), drift=None, record=None, gaps=None
+) -> tuple[str, str]:
     slate = slate_table(lines_frame(), games_frame(home_win), "2026-11-20")
     return render_note(
         "2026-11-20",
@@ -111,6 +113,7 @@ def render(home_win=(float("nan"), float("nan")), drift=None, record=None) -> tu
         following="2026-11-21",
         drift=drift,
         model_record=record,
+        gaps=gaps,
     )
 
 
@@ -280,3 +283,14 @@ def test_note_record_skips_missing_optional_point_metrics():
     thin = {**POINTS_DAY, "baseline_mae": None, "within_80": None, "bias": None}
     _, block = render(record={"wins": None, "points": thin})
     assert "- Points: average miss 5.0 over 40 players." in block
+
+
+def test_note_warns_about_a_recent_tracker_gap_only():
+    gap = {"start": "2026-11-14", "end": "2026-11-17", "game_days": 4, "games": 30}
+    _, block = render(gaps=[gap])  # note for Nov 20: the gap ended 3 days earlier
+    assert "> [!warning] Tracker gap" in block
+    assert "No snapshots were logged for Nov 14–17 (4 game days, 30 games)" in block
+    old = {**gap, "start": "2026-10-30", "end": "2026-11-02"}
+    later = {**gap, "start": "2026-11-22", "end": "2026-11-23"}  # after this note's day
+    _, block = render(gaps=[old, later])
+    assert "Tracker gap" not in block

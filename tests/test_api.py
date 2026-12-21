@@ -853,6 +853,7 @@ def test_track_record_scores_logged_picks(api, monkeypatch):
     assert [g["correct"] for g in body["last_day"]["results"]] == [True, False]
     assert body["season_to_date"]["correct"] == 2 and body["logged_too_early"] == 1
     assert body["games"] is None  # only with include_games
+    assert isinstance(body["missed_days"], list)
     picks = api.get(
         "/league/track-record", params={"season": "2026-27", "include_games": "true"}
     ).json()["games"]
@@ -1329,7 +1330,7 @@ def test_mobile_app_shell_served(api):
     service_worker = api.get("/app/sw.js")
     assert service_worker.status_code == 200
     assert "fetch(e.request)" in service_worker.text
-    assert "nba-insights-shell-v43" in service_worker.text
+    assert "nba-insights-shell-v44" in service_worker.text
     assert "nba-insights-public-data-v1" in service_worker.text
     assert '!e.request.headers.has("Authorization")' in service_worker.text
     assert '!e.request.headers.has("X-API-Key")' in service_worker.text

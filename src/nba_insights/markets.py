@@ -56,6 +56,7 @@ from nba_insights.analysis.slate_note import (
     render_note,
     slate_table,
 )
+from nba_insights.analysis.track_record import describe_gap, missed_game_days
 from nba_insights.analysis.track_record import track_record as model_track_record
 from nba_insights.config import DRIFT_PATH, calendar_season
 from nba_insights.errors import EXPECTED_ERRORS, reason_for
@@ -358,6 +359,41 @@ def last_day_record(client: NBAClient, snapshots: pd.DataFrame) -> dict | None:
     return {"wins": wins, "points": points}
 
 
+# a gap ending within this long is still news in the run log
+GAP_LOG_WINDOW = pd.Timedelta(days=3)
+
+
+def missed_days(client: NBAClient, snapshots: pd.DataFrame) -> list[dict]:
+    """Runs of game days with no logged picks this season ([] if unknown)."""
+    try:
+        return missed_game_days(snapshots, client.schedule(calendar_season()))
+    except EXPECTED_ERRORS as exc:
+        logger.warning("downtime check skipped: %s", reason_for(exc))
+        return []
+
+
+def report_gaps(client: NBAClient, now: pd.Timestamp | None = None) -> list[dict]:
+    """Warn in the run log about a recent run of game days with no snapshots.
+
+    The host can be off for days (it was, Dec 10-15) without anything
+    saying so; the first run after it comes back logs the gap.
+    """
+    now = now or pd.Timestamp.now("UTC")
+    today = now.tz_convert(EASTERN).normalize().tz_localize(None)
+    recent = [
+        run
+        for run in missed_days(client, load_snapshots(client))
+        if pd.Timestamp(run["end"]) >= today - GAP_LOG_WINDOW
+    ]
+    for run in recent:
+        logger.warning(
+            "no snapshots were logged for %s: the host was likely off, "
+            "so those games have no logged picks",
+            describe_gap(run),
+        )
+    return recent
+
+
 def write_note(
     client: NBAClient,
     vault: Path,
@@ -390,6 +426,7 @@ def write_note(
         ),
         drift=load_drift() if drift is None else drift,
         model_record=last_day_record(client, snapshots),
+        gaps=missed_days(client, snapshots),
     )
     path = note_path(vault, date)
     existing = path.read_text(encoding="utf-8") if path.exists() else None
@@ -472,6 +509,7 @@ def main() -> None:
         return
     if args.command == "snapshot":
         recorded, failures = take_snapshot(client)
+        report_gaps(client)
         try:
             log_projections(client)
         except _MODEL_ERRORS as error:
