@@ -65,6 +65,8 @@ _FETCH_ERRORS = (requests.RequestException, OSError, ValueError, KeyError, Index
 CURRENT_SEASON_TTL = timedelta(hours=24)
 # tip-off to final whistle, with room for overtime and delays
 GAME_LENGTH = timedelta(hours=3)
+# a game log refetch also happens here, for games that ran past GAME_LENGTH
+GAME_LOG_LATE_END = timedelta(hours=4)
 
 
 def schedule_results_due(
@@ -101,12 +103,15 @@ def game_log_results_due(
     TTL that copy still looked fresh to the next morning's pipeline. This is
     the latest expected end (tip-off plus :data:`GAME_LENGTH`) of any game
     that ended after *fetched_at*, so the log is refetched once after each
-    batch of games ends. *schedule* is the cached schedule (its status may be
+    batch of games ends; a second, late end (:data:`GAME_LOG_LATE_END`)
+    catches a game that ran long (overtime, delays) and was still live at
+    the first refetch. *schedule* is the cached schedule (its status may be
     newer or older than the log; only tip-off times matter here).
     """
     if schedule.empty or "gameDateTimeUTC" not in schedule.columns:
         return None
-    ends = pd.to_datetime(schedule["gameDateTimeUTC"], utc=True, errors="coerce") + GAME_LENGTH
+    tips = pd.to_datetime(schedule["gameDateTimeUTC"], utc=True, errors="coerce")
+    ends = pd.concat([tips + GAME_LENGTH, tips + GAME_LOG_LATE_END])
     due = ends[(ends > pd.Timestamp(fetched_at)) & (ends <= pd.Timestamp(now))]
     return None if due.empty else due.max().to_pydatetime()
 
@@ -372,11 +377,12 @@ class NBAClient:
     def _game_log_results_due(self, key: str, season: str) -> datetime | None:
         """Refetch cutoff for a live season's game log: the cached schedule
         only (never a fetch), so a missing schedule just keeps the TTL rule."""
-        info = self.cache.entry_info(key)
-        schedule = self.cache.get(f"schedule/{season}")
-        if info is None or schedule is None:
+        fetched_at = self.cache.fetched_at(key)  # timestamp only: the log is ~26k rows
+        if fetched_at is None:
             return None
-        fetched_at = datetime.fromisoformat(info["fetched_at"])
+        schedule = self.cache.get(f"schedule/{season}")
+        if schedule is None:
+            return None
         return game_log_results_due(schedule, fetched_at, datetime.now(UTC))
 
     def standings(self, season: str | None = None) -> pd.DataFrame:

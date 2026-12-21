@@ -1417,6 +1417,15 @@ def test_box_score_of_an_unfinished_game_never_fetches_the_permanent_copy(api):
     assert fetched == []
 
 
+def test_box_score_with_an_unknown_schedule_status_is_404_not_500(api):
+    client = FakeNBAClient()
+    client.player_games = lambda *args, **kwargs: pd.DataFrame()
+    schedule = client.schedule()
+    client.schedule = lambda *args, **kwargs: schedule.assign(gameStatus=[None, None])
+    app.dependency_overrides[get_client] = lambda: client
+    assert api.get("/games/001/box-score").status_code == 404
+
+
 def test_box_score_upstream_outage_is_503_not_404(api):
     client = FakeNBAClient()
     client.player_games = lambda *args, **kwargs: pd.DataFrame()

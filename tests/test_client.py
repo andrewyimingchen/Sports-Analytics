@@ -219,13 +219,24 @@ def test_game_log_is_due_once_games_end_after_its_fetch():
     # fetched at 20:09 ET on Nov 22 while the 19:30 ET game was live
     fetched = datetime(2026, 11, 23, 1, 9, tzinfo=UTC)
     morning = datetime(2026, 11, 23, 11, 0, tzinfo=UTC)
+    # between the expected end (03:30) and the late end (04:30): due at the end
+    assert game_log_results_due(schedule, fetched, datetime(2026, 11, 23, 3, 45, tzinfo=UTC)) == (
+        datetime(2026, 11, 23, 3, 30, tzinfo=UTC)
+    )
+    # by morning one refetch after the late end covers both
     assert game_log_results_due(schedule, fetched, morning) == datetime(
-        2026, 11, 23, 3, 30, tzinfo=UTC
+        2026, 11, 23, 4, 30, tzinfo=UTC
     )
     # before the game could have ended, the fetch is still good
     assert game_log_results_due(schedule, fetched, datetime(2026, 11, 23, 2, tzinfo=UTC)) is None
-    # fetched after every game ended: nothing due
+    # fetched after every game's late end: nothing due
     assert game_log_results_due(schedule, morning, morning) is None
+    # fetched just after the expected end (a double-overtime game still live):
+    # the late end (tip + 4 h) asks once more
+    after_end = datetime(2026, 11, 23, 3, 35, tzinfo=UTC)
+    assert game_log_results_due(schedule, after_end, morning) == datetime(
+        2026, 11, 23, 4, 30, tzinfo=UTC
+    )
 
 
 def test_game_log_drops_games_still_in_progress():
@@ -271,3 +282,13 @@ def test_game_log_in_progress_rows_never_reach_callers(tmp_path):
         pd.DataFrame({"GAME_ID": ["a", "b"], "WL": ["W", None], "PTS": [20, 5]}),
     )
     assert client.player_games(season)["GAME_ID"].tolist() == ["a"]
+
+
+def test_cache_fetched_at_reads_only_the_timestamp(tmp_path):
+    from nba_insights.store import Cache
+
+    when = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
+    cache = Cache(tmp_path / "cache.sqlite3", now=lambda: when)
+    assert cache.fetched_at("k") is None
+    cache.put("k", pd.DataFrame({"a": [1]}))
+    assert cache.fetched_at("k") == when

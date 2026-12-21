@@ -33,8 +33,11 @@ def _is_final(client: Client, game_id: str, season: str) -> bool:
     schedule = client.schedule(season)
     if not {"gameId", "gameStatus"} <= set(schedule.columns):
         return False
-    status = schedule.loc[schedule["gameId"].astype(str) == str(game_id), "gameStatus"]
-    return bool(len(status)) and int(status.iloc[0]) == 3
+    status = pd.to_numeric(
+        schedule.loc[schedule["gameId"].astype(str) == str(game_id), "gameStatus"],
+        errors="coerce",
+    )
+    return bool(len(status)) and bool(status.iloc[0] == 3)  # NaN (unknown) is not final
 
 
 @router.get("/games/{game_id}/box-score", response_model=schemas.BoxScore, responses=errors(404))
