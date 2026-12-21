@@ -598,24 +598,26 @@ def predict_matchup_players(
     only. No injury data: it assumes the usual rotation, with each team's
     minutes-out input passed to the model as its roster absence.
     """
-    snapshot = snapshot_for_day(today(), client)
+    day, season = today(), current_season()
+    keys = (f"game_finder/P/{season}", f"game_finder/T/{season}")
+    # projections read the player log and (via the snapshot) the team log;
+    # their fetch times are read before and after, so a refresh in between
+    # (another process, or this read refetching) is never memoized
+    before = [cache_freshness(client, key, season) for key in keys]
+    snapshot = snapshot_for_day(day, client)
     validate_matchup(snapshot, home, away)
-    season = current_season()
     season_games = client.player_games(season)
-    # projections read the player log and (via the snapshot) the team log
-    sources = [
-        info
-        for key in (f"game_finder/P/{season}", f"game_finder/T/{season}")
-        if (info := cache_freshness(client, key, season)) is not None
-    ]
+    after = [cache_freshness(client, key, season) for key in keys]
+    sources = [info for info in after if info is not None]
     # The projections depend only on the request, the day, the two logs' fetch
     # times and the model, so they are reused until one of those changes (a
     # slate is ten of these calls per page load, each ~0.2 s of model CPU in
     # one worker). Freshness and staleness above are still read every call;
     # without fetch times (no cache metadata) nothing is reused.
     fetched = tuple(info["fetched_at"] for info in sources)
-    memo_key = (home, away, top, home_missing_min, away_missing_min, today(), fetched, id(model))
-    reusable = len(fetched) == 2
+    memo_key = (home, away, top, home_missing_min, away_missing_min, day, fetched, id(model))
+    unchanged = [b and b["fetched_at"] for b in before] == [a and a["fetched_at"] for a in after]
+    reusable = len(fetched) == 2 and unchanged
     # the entry keeps its model: reused only for that very object, so a reloaded
     # model can never pick up projections through a recycled id()
     entry = _ROTATION_MEMO.get(memo_key) if reusable else None

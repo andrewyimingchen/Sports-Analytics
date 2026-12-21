@@ -350,6 +350,16 @@ class FakeNBAClient:
         raise UpstreamError("draft history unavailable in fixture")
 
 
+@pytest.fixture(autouse=True)
+def _empty_projection_memo():
+    """Every test starts with no memoized matchup projections."""
+    from nba_insights.api.routers import predictions
+
+    predictions._ROTATION_MEMO.clear()
+    yield
+    predictions._ROTATION_MEMO.clear()
+
+
 @pytest.fixture
 def api():
     app.dependency_overrides[get_client] = FakeNBAClient
@@ -821,7 +831,9 @@ def test_matchup_players_reports_a_stale_player_log(api_with_models, monkeypatch
         "/predict/matchup-players", params={"home": "T1", "away": "T4"}
     ).json()
     assert body["stale"] is True and body["data_as_of"].startswith("2026-12-10")
-    assert seen == [f"game_finder/P/{current_season()}", f"game_finder/T/{current_season()}"]
+    # both logs' fetch times, read before and after the data (see the memo)
+    keys = [f"game_finder/P/{current_season()}", f"game_finder/T/{current_season()}"]
+    assert seen == keys + keys
 
 
 def test_track_record_without_a_snapshot_log(api, monkeypatch):
@@ -1640,7 +1652,25 @@ def test_matchup_players_reuse_projections_until_the_data_changes(api_with_model
     fetched["game_finder/P/2026-27"] = "2026-12-21T18:00:00+00:00"
     api_with_models.get("/predict/matchup-players", params=params)
     assert len(calls) == 3
+    # a log refreshed while this request read it: computed, but not memoized
+    reads = iter(["2026-12-21T19:00:00+00:00", "2026-12-21T19:05:00+00:00"])
+
+    def moving(client, key, season):
+        if key.startswith("game_finder/P/"):
+            return {
+                "fetched_at": next(reads, "2026-12-21T19:05:00+00:00"),
+                "age_seconds": 0.0,
+                "stale": False,
+            }
+        return freshness(client, key, season)
+
+    monkeypatch.setattr(predictions, "cache_freshness", moving)
+    api_with_models.get("/predict/matchup-players", params=params)
+    api_with_models.get("/predict/matchup-players", params=params)
+    assert len(calls) == 5  # the first read moved: both computed, the second memoized
+    api_with_models.get("/predict/matchup-players", params=params)
+    assert len(calls) == 5
     # a different model object (a reload) never reuses another model's projections
     app.dependency_overrides[get_points_model] = FakePointsModel
     api_with_models.get("/predict/matchup-players", params=params)
-    assert len(calls) == 4
+    assert len(calls) == 6
