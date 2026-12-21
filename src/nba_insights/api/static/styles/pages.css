@@ -478,3 +478,25 @@ footer { border-top: 1px solid var(--line-soft); padding: 34px 0 100px; }
 .link-button { padding: 0; border: 0; background: none; color: var(--orange-2); font: 600 13px var(--body); cursor: pointer; }
 .link-button:hover, .link-button:focus-visible { color: var(--paper); text-decoration: underline; }
 @media (min-width: 901px) { .more-matchup { display: none; } }
+
+/* Players and Matchup landings */
+.landing { padding: 24px 26px; }
+.landing-list { margin: 8px 0 0; padding: 0; list-style: none; }
+.landing-list li { display: grid; grid-template-columns: 28px minmax(0,1fr) auto; gap: 12px; align-items: center;
+  padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.landing-rank { color: var(--muted); font: 12px var(--mono); }
+.landing-player { display: grid; gap: 2px; min-width: 0; text-align: left; }
+.landing-player b { overflow: hidden; color: var(--paper); font: 600 16px var(--body); white-space: nowrap; text-overflow: ellipsis; }
+.landing-player small { color: var(--muted); font: 12px var(--mono); }
+.landing-pts { display: grid; justify-items: end; color: var(--paper); font: 600 20px var(--display); }
+.landing-pts small { color: var(--muted); font: 12px var(--mono); white-space: nowrap; }
+.landing-note { margin: 14px 0 0; color: var(--muted); font: 13px/1.5 var(--body); }
+.landing-note.stale-note { color: var(--orange-2); }
+.matchup-picks { margin-top: 22px; text-align: left; }
+.matchup-picks h3 { margin: 0 0 10px; color: var(--muted); font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; }
+.matchup-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.matchup-pick { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--panel); color: var(--paper); text-align: left; cursor: pointer; }
+.matchup-pick:hover, .matchup-pick:focus-visible { border-color: var(--orange); }
+.matchup-pick b { font: 600 17px var(--display); letter-spacing: .02em; }
+.matchup-pick small { color: var(--muted); font: 12px var(--mono); }

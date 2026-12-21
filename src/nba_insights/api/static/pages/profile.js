@@ -1,7 +1,8 @@
 // Player search and profile: career, percentiles, shots, splits, impact.
 import { $, api, deepValue, escapeHTML, fmt, money } from "../core.js";
 import { dataTable, degradedNotice } from "../render.js";
-import { registerDeepLink, showPage } from "../router.js";
+import { registerDeepLink, registerPage, showPage } from "../router.js";
+import { loadPlayersLanding } from "./landing.js";
 import {
   careerTrendPlot,
   metricLabel,
@@ -241,3 +242,5 @@ registerDeepLink("players", async param => {
     $("profile").innerHTML = `<div class="empty-state"><div><h2>Player not found</h2><p class="error">${escapeHTML(error.message)}</p><p>Search by name instead.</p></div></div>`;
   }
 });
+
+registerPage("players", loadPlayersLanding);

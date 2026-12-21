@@ -47,3 +47,6 @@ export function surname(name) {
   while (parts.length > 1 && NAME_SUFFIXES.has(parts.at(-1).toUpperCase())) parts.pop();
   return parts.length > 1 ? parts.slice(1).join(" ") : parts[0];
 }
+
+/** A date's calendar day in US Eastern time (the NBA's game day), as YYYY-MM-DD. */
+export const easternDay = date => date.toLocaleDateString("en-CA", { timeZone: "America/New_York" });

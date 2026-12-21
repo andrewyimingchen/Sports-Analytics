@@ -1,14 +1,13 @@
 // Tonight: the next slate on one screen. Win chances and rest come first
 // (/league/tonight); each game's projected scorers and the model's last
 // game day fill in afterwards, so the slate is readable as soon as it loads.
-import { $, api, escapeHTML, fmt, surname } from "../core.js";
+import { $, api, escapeHTML, fmt, surname, easternDay } from "../core.js";
 import { degradedNotice } from "../render.js";
 import { registerPage, registerRetry, showPage } from "../router.js";
 import { openMatchup } from "./matchup.js";
 
 let tonightLoaded = false;
 let tonightRequest = 0;
-const easternDay = date => date.toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 const shortDate = (iso, options = { weekday: "short", month: "short", day: "numeric" }) =>
   new Date(`${iso}T12:00:00`).toLocaleDateString(undefined, options);
 
