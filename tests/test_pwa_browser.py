@@ -1496,3 +1496,41 @@ def test_games_keep_a_predicted_day_open(page, base_url):
     _open(page, base_url, "games")
     page.wait_for_selector(".game-row.upcoming .game-pick:not(.muted)")
     assert page.locator("details.game-day").count() == 0
+
+
+def test_recap_shows_the_most_notable_games_first(page, base_url):
+    page.clock.set_fixed_time("2026-12-20T14:00:00Z")
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight(TONIGHT_GAMES))
+    )
+    record = _track_record("2026-12-19T23:45:00Z")
+    base = record["last_day"]["results"][0]
+    games = []
+    for i in range(8):
+        correct = i not in (2, 5)  # two wrong picks: 5 at 80%, 2 at 55%
+        prob = {2: 0.55, 5: 0.8}.get(i, 0.6)
+        margin = 1 + i  # game 0 is the closest
+        games.append(
+            {
+                **base,
+                "game_id": f"g{i}",
+                "away": f"A{i}",
+                "home": f"H{i}",
+                "home_win_prob": prob,
+                "correct": correct,
+                "home_score": 100 + (margin if correct else -margin),
+                "away_score": 100,
+            }
+        )
+    record["last_day"].update(results=games, games=8, correct=6)
+    page.context.route("**/league/track-record?*", lambda route: route.fulfill(json=record))
+    page.goto(base_url)
+    recap = page.locator("#tonight-recap-top .tonight-recap")
+    recap.wait_for()
+    shown = recap.locator(".recap-games li:visible .recap-score").all_inner_texts()
+    # tip order kept; the 5 shown are both misses and the three closest hits
+    assert [text.split()[0] for text in shown] == ["A0", "A1", "A2", "A3", "A5"]
+    more = recap.locator("[data-recap-all]")
+    assert more.inner_text() == "Show all 8 games"
+    more.click()
+    assert recap.locator(".recap-games li:visible").count() == 8

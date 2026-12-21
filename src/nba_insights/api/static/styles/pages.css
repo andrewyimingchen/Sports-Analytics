@@ -539,3 +539,6 @@ details.game-day > summary h3 { display: inline; }
 details.game-day > summary small { color: var(--muted); font: 11px var(--mono); }
 
 .tracking-row[hidden] { display: none; }
+.recap-games li[hidden] { display: none; }
+.recap-more { display: block; margin: 0 0 10px; }
+
