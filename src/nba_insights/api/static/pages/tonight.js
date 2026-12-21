@@ -123,11 +123,24 @@ export function recapPlacement(now, firstTip, date) {
   return { title: `Last game day · ${shortDate(date)}`, lead: false };
 }
 
+// The recap shows this many games: wrong picks first (most confident first),
+// then the closest finals; the rest wait behind Show all, in tip order.
+const RECAP_SHOWN = 5;
+export function notableGames(results, shown = RECAP_SHOWN) {
+  const confidence = game => Math.abs(Number(game.home_win_prob) - 0.5);
+  const margin = game => Math.abs(game.home_score - game.away_score);
+  const ranked = [...results].sort((a, b) =>
+    (a.correct - b.correct) || (a.correct ? margin(a) - margin(b) : confidence(b) - confidence(a)));
+  return new Set(ranked.slice(0, shown).map(game => game.game_id));
+}
+
 export function recapHTML(day, points, title) {
   const summary = [`Picked <b>${day.correct} of ${day.games}</b> winners`];
   const players = points?.date === day.date ? points.results || [] : [];
   if (players.length && points.mae != null) summary.push(`points off by <b>${fmt(points.mae, 1)}</b> per player`);
-  const rows = (day.results || []).map(game => {
+  const results = day.results || [];
+  const notable = notableGames(results);
+  const rows = results.map(game => {
     const pickHome = Number(game.home_win_prob) >= 0.5;
     const pick = pickHome ? game.home : game.away;
     const pct = Math.round(100 * (pickHome ? game.home_win_prob : 1 - game.home_win_prob));
@@ -137,7 +150,7 @@ export function recapHTML(day, points, title) {
     const starText = star
       ? `<span class="recap-star">${escapeHTML(surname(star.player))} <b>${star.points}</b> <small>proj ${fmt(star.projected_points, 0)}</small></span>`
       : "";
-    return `<li class="${game.correct ? "hit" : "miss"}"><span class="recap-mark" aria-label="${game.correct ? "pick right" : "pick wrong"}">${game.correct ? "✓" : "✗"}</span><span class="recap-score">${scoreLine(game)}</span><span class="recap-pick">${escapeHTML(pick)} ${pct}%</span>${starText}</li>`;
+    return `<li class="${game.correct ? "hit" : "miss"}"${notable.has(game.game_id) ? "" : " hidden data-extra"}><span class="recap-mark" aria-label="${game.correct ? "pick right" : "pick wrong"}">${game.correct ? "✓" : "✗"}</span><span class="recap-score">${scoreLine(game)}</span><span class="recap-pick">${escapeHTML(pick)} ${pct}%</span>${starText}</li>`;
   }).join("");
   const surprises = [...players]
     .sort((a, b) => Math.abs(b.points - b.projected_points) - Math.abs(a.points - a.projected_points))
@@ -145,6 +158,7 @@ export function recapHTML(day, points, title) {
     .map(p => `${escapeHTML(surname(p.player))} ${p.points} <small>(proj ${fmt(p.projected_points, 0)})</small>`);
   return `<header><h2>${escapeHTML(title)}</h2><p>${summary.join(" · ")}</p></header>
     <ul class="recap-games">${rows}</ul>
+    ${results.length > notable.size ? `<button type="button" class="link-button recap-more" data-recap-all>Show all ${results.length} games</button>` : ""}
     ${surprises.length ? `<p class="recap-surprises">Biggest surprises: ${surprises.join(", ")}</p>` : ""}
     <button type="button" class="link-button" data-page-link="pulse">Full track record →</button>`;
 }
@@ -210,6 +224,11 @@ async function loadTonight() {
 }
 
 $("tonight-content").addEventListener("click", event => {
+  const all = event.target.closest("[data-recap-all]");
+  if (all) {
+    all.closest(".tonight-recap").querySelectorAll(".recap-games [data-extra]").forEach(row => { row.hidden = false; });
+    return all.remove();
+  }
   const open = event.target.closest(".tonight-open");
   if (open) return openMatchup(open.dataset.away, open.dataset.home);
   const link = event.target.closest("[data-page-link]");
