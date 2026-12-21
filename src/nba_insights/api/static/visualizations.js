@@ -517,7 +517,7 @@ export function splitSmallMultiples(rows, metrics) {
         width: panelWidth,
         height: order.length * 22 + 44,
         marginLeft: 94,
-        marginRight: 34,
+        marginRight: 48, // room for an 11px value label at the scale's end
         marginBottom: 30,
         style: darkStyle(panelWidth, 9),
         ariaLabel: `${label} by split`,

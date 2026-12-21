@@ -1036,7 +1036,7 @@ def test_pulse_leaderboards_are_tabs_on_the_phone(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector(".leader-card")
     cards = page.locator(".leader-card")
-    if page.viewport_size["width"] >= 640:
+    if page.viewport_size["width"] > 580:  # responsive.css phone breakpoint
         assert page.locator(".leader-tabs").is_hidden()
         assert page.locator(".leader-card:visible").count() == cards.count()
         return
