@@ -1579,7 +1579,12 @@ def test_beat_the_model_picks_lock_at_tip_off(page, base_url):
     cards = page.locator(".tonight-card")
     cards.first.wait_for()
     assert cards.first.locator(".tonight-team").first.is_disabled()
-    assert not cards.nth(1).locator(".tonight-team").first.is_disabled()
+    second = cards.nth(1).locator(".tonight-team").first
+    assert not second.is_disabled()
+    # left open past the second game's tip: a tap is refused and the buttons lock
+    page.clock.set_fixed_time("2026-12-21T01:00:00Z")
+    second.click()
+    assert second.is_disabled() and _picks(page) == {}
 
 
 def test_beat_the_model_scores_you_against_the_model(page, base_url):
@@ -1646,3 +1651,26 @@ def test_motion_is_off_when_reduced_motion_is_asked(browser, base_url):
     # numbers read their final value at once
     assert page.locator(".tonight-team.fav span").first.inner_text() == "60%"
     context.close()
+
+
+def test_beat_the_model_record_shows_without_games(page, base_url):
+    page.add_init_script(
+        """localStorage.setItem('possession-lab-picks-v1', JSON.stringify({
+          '2026-12-17|A1@H1': {pick: 'H1', model: 'H1', at: '2026-12-17T20:00:00Z', winner: 'H1'}
+        }))"""
+    )
+    page.context.route(
+        "**/league/tonight", lambda route: route.fulfill(json=_tonight([], game_day=None))
+    )
+    page.goto(base_url)
+    page.get_by_role("heading", name="No games scheduled").wait_for()
+    assert "You 1/1" in page.inner_text("#beat-strip")
+
+
+def test_beat_the_model_uses_the_exact_probability_for_the_models_pick(page, base_url):
+    page.clock.set_fixed_time("2026-12-20T15:00:00Z")
+    close = [{**TONIGHT_GAMES[0], "home_win_prob": 0.498}]  # shows 50% home, model leans away
+    page.context.route("**/league/tonight", lambda route: route.fulfill(json=_tonight(close)))
+    page.goto(base_url)
+    page.locator('.tonight-team[data-pick="T2"]').click()
+    assert _picks(page)["2026-12-20|T1@T2"]["model"] == "T1"

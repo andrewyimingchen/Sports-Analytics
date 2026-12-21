@@ -6,13 +6,22 @@ const PICKS_KEY = "possession-lab-picks-v1";
 /** One game: its US Eastern date plus the matchup, e.g. "2026-12-21|NYK@CLE". */
 export const gameKey = (day, away, home) => `${day}|${away}@${home}`;
 
+// The last picks written this visit: when storage refuses a write (blocked,
+// full), picks still last the visit instead of vanishing.
+let memory = null;
+
 export function loadPicks() {
+  if (memory) return structuredClone(memory);
   try { return JSON.parse(localStorage.getItem(PICKS_KEY)) || {}; } catch { return {}; }
 }
 
 function savePicks(picks) {
-  try { localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch { /* private mode: picks last the visit */ }
+  memory = structuredClone(picks);
+  try { localStorage.setItem(PICKS_KEY, JSON.stringify(picks)); } catch { /* kept in memory for the visit */ }
 }
+
+/** Forget the in-memory copy (tests; a new visit starts from storage). */
+export function resetPicksMemory() { memory = null; }
 
 /** Pick *team* (or clear the pick when it is already chosen). Settled games never change. */
 export function togglePick(key, team, modelPick) {

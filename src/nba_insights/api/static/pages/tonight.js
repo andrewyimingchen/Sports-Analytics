@@ -46,6 +46,10 @@ export function whyHTML(game) {
   return `<ul class="tonight-why" aria-label="Why: percentage points each factor adds">${items}</ul>`;
 }
 
+// The model's pick from the exact probability (as the recap judges it), not
+// the rounded percentage shown.
+const modelPick = game => (Number(game.home_win_prob) >= 0.5 ? game.home : game.away);
+
 // Beat the model: each team block is a button that picks it, until tip-off.
 const cardKey = game => gameKey(easternDay(new Date(game.tipoff)), game.away, game.home);
 function teamButton(game, team, pct, fav, home, started) {
@@ -61,7 +65,7 @@ function cardHTML(game, firstTip) {
   const started = new Date(game.tipoff) <= new Date();
   const tip = started ? `Started ${tipLabel(game.tipoff, firstTip)}` : tipLabel(game.tipoff, firstTip);
   const favourite = homePct >= 50 ? game.home : game.away;
-  return `<article class="tonight-card" data-away="${away}" data-home="${home}" data-key="${escapeHTML(cardKey(game))}" data-model="${escapeHTML(favourite)}" aria-label="${away} at ${home}, ${escapeHTML(tip)}: ${escapeHTML(favourite)} favoured, ${Math.max(homePct, awayPct)} percent">
+  return `<article class="tonight-card" data-away="${away}" data-home="${home}" data-key="${escapeHTML(cardKey(game))}" data-model="${escapeHTML(modelPick(game))}" data-tip="${escapeHTML(game.tipoff)}" aria-label="${away} at ${home}, ${escapeHTML(tip)}: ${escapeHTML(favourite)} favoured, ${Math.max(homePct, awayPct)} percent">
     <header><span class="tonight-tip${started ? " started" : ""}">${escapeHTML(tip)}</span>${tags(game)}</header>
     <div class="tonight-teams">
       ${teamButton(game, game.away, awayPct, awayPct > 50, false, started)}
@@ -252,6 +256,12 @@ async function loadTonight() {
       $("tonight-content").innerHTML = inconclusive
         ? `${degradedNotice(data.degraded)}<div class="panel empty-state"><div><h2>Tonight's slate unavailable</h2><p>${staleSince ? `The schedule and team data are from ${escapeHTML(staleSince)}: the latest refresh failed.` : "Win chances couldn't be computed right now."} Games may still be on.</p><button class="btn" data-retry="tonight">Retry</button></div></div>`
         : `<div class="panel empty-state"><div><h2>No games scheduled</h2><p>Nothing on the schedule yet. League pulse has standings, form and leaders.</p><button type="button" class="btn" data-page-link="pulse">Open League pulse</button></div></div>`;
+      // your record still shows, and the last picks still settle
+      if (Object.keys(loadPicks()).length) {
+        $("tonight-content").insertAdjacentHTML("afterbegin", '<div id="beat-strip"></div>');
+        renderBeatStrip();
+        settleOlderPicks(request, data.season);
+      }
       return;
     }
     const firstTip = new Date(games[0].tipoff);
@@ -282,6 +292,11 @@ $("tonight-content").addEventListener("click", event => {
   const team = event.target.closest(".tonight-team[data-pick]");
   if (team && !team.disabled) {
     const card = team.closest(".tonight-card");
+    // a page left open past tip-off: the game's picks lock now
+    if (new Date(card.dataset.tip) <= new Date()) {
+      for (const button of card.querySelectorAll(".tonight-team[data-pick]")) button.disabled = true;
+      return;
+    }
     togglePick(card.dataset.key, team.dataset.pick, card.dataset.model);
     const chosen = loadPicks()[card.dataset.key]?.pick;
     for (const button of card.querySelectorAll(".tonight-team[data-pick]")) {

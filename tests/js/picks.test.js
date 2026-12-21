@@ -7,11 +7,11 @@ globalThis.localStorage = {
   getItem: key => (store.has(key) ? store.get(key) : null),
   setItem: (key, value) => store.set(key, String(value)),
 };
-const { gameKey, loadPicks, settlePicks, tally, togglePick, unsettledDays } = await import(
+const { gameKey, loadPicks, resetPicksMemory, settlePicks, tally, togglePick, unsettledDays } = await import(
   "../../src/nba_insights/api/static/pages/picks.js"
 );
 
-beforeEach(() => store.clear());
+beforeEach(() => { store.clear(); resetPicksMemory(); });
 
 test("a pick toggles, switches sides, and keeps the model's shown pick", () => {
   const key = gameKey("2026-12-21", "NYK", "CLE");
@@ -49,4 +49,15 @@ test("settled picks never change; tally counts you and the model on the same gam
 test("unreadable storage reads as no picks", () => {
   store.set("possession-lab-picks-v1", "{not json");
   assert.deepEqual(loadPicks(), {});
+});
+
+test("blocked storage keeps picks for the visit", () => {
+  const original = globalThis.localStorage.setItem;
+  globalThis.localStorage.setItem = () => { throw new Error("QuotaExceededError"); };
+  try {
+    togglePick("2026-12-21|A@B", "B", "A");
+    assert.equal(loadPicks()["2026-12-21|A@B"].pick, "B");
+  } finally {
+    globalThis.localStorage.setItem = original;
+  }
 });
