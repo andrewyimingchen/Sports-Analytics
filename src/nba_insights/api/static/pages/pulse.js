@@ -66,6 +66,10 @@ function trackPick(game) {
   return `<li class="${game.correct ? "hit" : "miss"}"><span class="track-mark" aria-hidden="true">${game.correct ? "✓" : "✗"}</span><span class="visually-hidden">${game.correct ? "Right:" : "Missed:"}</span> <b>${team}</b> ${pct}%<small>${score}</small></li>`;
 }
 // The points model's logged projections against box scores (/league/points-record).
+// Two windows over the same players (e.g. the first days of tracking) would
+// show the same number twice; the longer one is left out until they differ.
+const sameSample = (a, b) => a?.players != null && a.players === b?.players && a.mae === b?.mae;
+
 function pointsRecordHTML(points) {
   if (!points?.last_day) return "";
   const day = points.last_day;
@@ -87,8 +91,8 @@ function pointsRecordHTML(points) {
       <h3>Points projections <small>Mean miss per player</small></h3>
       <div class="track-stats">
         ${tile(day, escapeHTML(trackDate(day.date, { weekday: "short", month: "short", day: "numeric" })))}
-        ${tile(points.recent, `Last ${points.recent.days} days`)}
-        ${tile(season, `Since ${escapeHTML(trackDate(points.since))}`)}
+        ${sameSample(points.recent, day) ? "" : tile(points.recent, `Last ${points.recent.days} days`)}
+        ${sameSample(season, points.recent) || sameSample(season, day) ? "" : tile(season, `Since ${escapeHTML(trackDate(points.since))}`)}
       </div>
       <p class="track-note">${escapeHTML(facts.join(" · "))}${misses ? `<br>Biggest misses ${escapeHTML(trackDate(day.date))}: ${misses}` : ""}</p>
       ${notices.map(text => `<p class="track-note stale-note">${escapeHTML(text)}</p>`).join("")}
@@ -131,7 +135,7 @@ async function loadTrackRecord(request, season) {
         ${stat(data.recent, `Last ${data.recent.days} days`)}
         ${stat(data.season_to_date, `Since ${escapeHTML(trackDate(data.since))}`)}
       </div>
-      <ul class="track-games" aria-label="Picks on ${escapeHTML(trackDate(day.date))}">${day.results.map(trackPick).join("")}</ul>
+      <details class="track-games-fold"><summary>Every pick on ${escapeHTML(trackDate(day.date))}</summary><ul class="track-games" aria-label="Picks on ${escapeHTML(trackDate(day.date))}">${day.results.map(trackPick).join("")}</ul></details>
       ${stale}<p class="track-note">${escapeHTML(data.note)}${escapeHTML(skipped)}</p>
       <div class="track-points-slot"></div>
     </section>`;

@@ -528,3 +528,14 @@ footer { border-top: 1px solid var(--line-soft); padding: 34px 0 100px; }
 .matchup-pick:hover, .matchup-pick:focus-visible { border-color: var(--orange); }
 .matchup-pick b { font: 600 17px var(--display); letter-spacing: .02em; }
 .matchup-pick small { color: var(--muted); font: 12px var(--mono); }
+.tonight-scorers li span.long-name { font-size: 12px; }
+.tonight-note a { color: var(--orange-2); }
+.track-games-fold { margin: 10px 0; }
+.track-games-fold > summary { cursor: pointer; color: var(--paper); font: 12px var(--mono); }
+.track-games-fold[open] > summary { margin-bottom: 8px; }
+.tracking-more { margin-top: 12px; }
+details.game-day > summary { display: flex; align-items: baseline; gap: 10px; cursor: pointer; list-style-position: inside; }
+details.game-day > summary h3 { display: inline; }
+details.game-day > summary small { color: var(--muted); font: 11px var(--mono); }
+
+.tracking-row[hidden] { display: none; }
