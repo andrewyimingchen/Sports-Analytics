@@ -979,6 +979,47 @@ def test_tonight_without_games_points_to_league_pulse(page, base_url):
     page.wait_for_function("document.querySelector('#page-pulse').classList.contains('active')")
 
 
+def test_games_group_by_day_with_odds_and_model_picks(page, base_url):
+    # the fake schedule: 001 T2@T1 final (T1 won), 002 T4@T3 upcoming
+    page.context.route(
+        "**/league/tonight",
+        lambda route: route.fulfill(
+            json=_tonight([{**TONIGHT_GAMES[0], "away": "T4", "home": "T3", "home_win_prob": 0.35}])
+        ),
+    )
+    record = _track_record(
+        "2026-12-20T00:00:00+00:00",
+        games=[{"game_id": "001", "home_win_prob": 0.3, "correct": False}],
+    )
+    page.context.route("**/league/track-record?*", lambda route: route.fulfill(json=record))
+    _open(page, base_url, "games")
+    page.wait_for_selector(".game-row.final .game-pick.miss")
+    days = page.locator(".game-day h3").all_inner_texts()
+    assert len(days) == 2  # one heading per day
+    upcoming = " ".join(page.inner_text(".game-row.upcoming").split())
+    assert "T4 65%" in upcoming  # the away side is the model's favourite
+    final = page.locator(".game-row.final")
+    assert "T2 70%" in " ".join(final.inner_text().split())  # pick: T2 at 70%, wrong
+    assert final.locator(".won").inner_text().startswith("T1")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    # rows have no button chrome: only a hairline top border
+    widths = page.evaluate(
+        "(() => { const s = getComputedStyle(document.querySelector('.game-row'));"
+        " return [s.borderLeftWidth, s.borderRightWidth, s.borderBottomWidth]; })()"
+    )
+    assert widths == ["0px", "0px", "0px"]
+
+
+def test_games_without_overlays_still_list_the_schedule(page, base_url):
+    page.context.route("**/league/tonight", lambda route: route.fulfill(status=500, json={}))
+    page.context.route("**/league/track-record?*", lambda route: route.fulfill(status=500, json={}))
+    _open(page, base_url, "games")
+    page.wait_for_selector(".game-row.final")
+    page.wait_for_timeout(300)
+    assert page.locator(".game-pick:not(.muted)").count() == 0
+    assert page.locator(".game-note").count() == 0
+
+
 def _flow_pulse(page, base_url):
     _open(page, base_url, "pulse")
     page.wait_for_selector("#pulse-content .leader-card")

@@ -240,11 +240,14 @@ def points_model_record(client: Client, season: str | None = None) -> dict:
 
 
 @router.get("/league/track-record", response_model=schemas.TrackRecord)
-def model_track_record(client: Client, season: str | None = None) -> dict:
+def model_track_record(
+    client: Client, season: str | None = None, include_games: bool = False
+) -> dict:
     """How the outcome model's logged pre-game picks turned out.
 
     Scores the full-strength prediction the markets job logged before each
     tip-off (see analysis.track_record), never a rerun of today's model.
+    *include_games* adds every scored game's pick (for Game center).
     """
     selected = season or calendar_season()
     cache = getattr(client, "cache", None)
@@ -258,9 +261,11 @@ def model_track_record(client: Client, season: str | None = None) -> dict:
         freshness = cache_freshness(client, f"schedule/{selected}", selected)
         schedule_as_of = freshness["fetched_at"] if freshness else None
     hours = MAX_LEAD.total_seconds() / 3600
+    picks = record.pop("picks")
     return {
         "season": selected,
         **record,
+        "games": picks if include_games else None,
         "schedule_as_of": schedule_as_of,
         "current_season": selected == calendar_season(),
         "max_lead_hours": hours,

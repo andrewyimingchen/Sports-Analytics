@@ -57,12 +57,12 @@
   .compare-table-row span { font-size: 15px; }
   .team-identity { grid-template-columns: repeat(2,1fr); }.team-code { grid-column: 1/-1; }
   .explore-controls, .tracking-controls, .game-filters { grid-template-columns: 1fr; }/* Phones stack each game instead of scrolling a 690px row sideways. */
-  .game-row { grid-template-columns: minmax(0,1fr) auto; gap: 4px 12px; }
-  .game-row > :nth-child(1) { grid-area: 2 / 1; }
-  .game-row > :nth-child(2) { grid-area: 1 / 1; }
-  .game-row > :nth-child(3) { grid-area: 1 / 2; text-align: right; color: var(--paper); }
-  .game-row > :nth-child(4) { grid-area: 2 / 2; text-align: right; }
-  .game-row > :nth-child(5) { grid-area: 3 / 1 / 4 / 3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .game-row { grid-template-columns: minmax(0,1fr) auto; gap: 3px 12px; padding: 10px 16px; }
+  .game-row > .game-teams { grid-area: 1 / 1; }
+  .game-row > .game-pick { grid-area: 1 / 2; text-align: right; }
+  .game-row > .game-time { grid-area: 2 / 1; font-size: 12px; }
+  .game-row > .game-extra { grid-area: 2 / 2; max-width: 46vw; text-align: right; font-size: 12px; }
+  .game-row > .game-extra:empty { display: none; }
   .game-story-card { padding: 17px; }.game-story-row { grid-template-columns: 54px 74px 1fr; }
   .game-story-row span:last-child { display: none; }
   .rotation-grid { grid-template-columns: 1fr; }.team-comparison { padding: 17px; }

@@ -458,6 +458,28 @@ def test_rest_uses_the_eastern_game_day_of_a_utc_tipoff():
     assert rest.loc["T1", "rest_days"] == 1.0 and rest.loc["T1", "b2b"] == 1
 
 
+def test_upcoming_games_keeps_games_in_progress_until_they_are_over():
+    schedule = pd.DataFrame(
+        {
+            # 7 pm ET (stale cache: still "scheduled"), 8 pm ET (live), 10:30 pm ET, next day
+            "gameStatus": [1, 2, 1, 1],
+            "gameDateTimeUTC": [
+                "2026-12-21T00:00:00Z",
+                "2026-12-21T01:00:00Z",
+                "2026-12-21T03:30:00Z",
+                "2026-12-22T00:00:00Z",
+            ],
+            "homeTeam_teamTricode": ["ATL", "BOS", "LAC", "CLE"],
+            "awayTeam_teamTricode": ["OKC", "DET", "IND", "NYK"],
+        }
+    )
+    at_8pm = upcoming_games(schedule, today=pd.Timestamp("2026-12-21T01:08Z"))
+    assert at_8pm["home"].tolist() == ["ATL", "BOS", "LAC"]  # tonight's games stay
+    # 10:30 pm ET: the 7 pm game is expected over (3 h), even though still "scheduled"
+    late = upcoming_games(schedule, today=pd.Timestamp("2026-12-21T03:30Z"))
+    assert late["home"].tolist() == ["BOS", "LAC"]
+
+
 def test_upcoming_games_slate():
     schedule = pd.DataFrame(
         {

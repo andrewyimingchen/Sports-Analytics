@@ -115,7 +115,7 @@ def track_record(
         if not snapshots.empty and "SNAPSHOT_AT" in snapshots
         else None
     )
-    empty = {
+    empty: dict[str, Any] = {
         "since": None,
         "last_day": None,
         "recent": {"days": recent_days, **_summary(pd.DataFrame())},
@@ -123,6 +123,7 @@ def track_record(
         "logged_too_early": 0,
         "last_logged_at": last_logged,
         "results_pending": 0,
+        "picks": [],
     }
     predictions = logged_predictions(snapshots, max_lead)
     if predictions.empty and snapshots.empty:
@@ -158,4 +159,12 @@ def track_record(
         },
         "recent": {"days": recent_days, **_summary(recent)},
         "season_to_date": _summary(scored),
+        "picks": [
+            {
+                "game_id": row.GAME_ID,
+                "home_win_prob": float(row.HOME_WIN_PROB),
+                "correct": bool(row.CORRECT),
+            }
+            for row in scored.itertuples(index=False)
+        ],
     }

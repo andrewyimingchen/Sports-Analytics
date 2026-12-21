@@ -140,6 +140,12 @@ class TrackRecordGame(Schema):
     logged_at: str
 
 
+class TrackRecordPick(Schema):
+    game_id: str
+    home_win_prob: float
+    correct: bool
+
+
 class TrackRecordDay(TrackRecordSummary):
     date: str
     results: list[TrackRecordGame]
@@ -159,6 +165,9 @@ class TrackRecord(Schema):
         description="Finished games left out: last prediction logged too long before tip-off."
     )
     last_logged_at: str | None = Field(description="Newest logged prediction for any game.")
+    games: list[TrackRecordPick] | None = Field(
+        default=None, description="Every scored game's pick, with include_games=true."
+    )
     results_pending: int = Field(
         description="Recent games past their expected end with no final score in the schedule."
     )
