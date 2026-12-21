@@ -18,6 +18,11 @@ function tags(game) {
     .join("");
 }
 
+// The league's own injury report index (a link only; the app shows nothing from it).
+export const injuryReportURL = season => `https://official.nba.com/nba-injury-report-${encodeURIComponent(season)}-season/`;
+// surnames longer than this get a smaller font rather than an ellipsis
+const LONG_NAME = 11;
+
 // Tip-offs in the viewer's own time; a game on a different local day than the
 // slate's first tip shows its weekday too (e.g. a late game seen from Europe).
 const localDay = date => date.toLocaleDateString("en-CA");
@@ -65,7 +70,7 @@ function scorersHTML(data) {
     const players = team.players.slice(0, 2);
     const rows = players.map(player => {
       const range = player.interval_80 ? `<small>${fmt(player.interval_80[0], 0)}–${fmt(player.interval_80[1], 0)}</small>` : "";
-      return `<li><span title="${escapeHTML(player.player)}">${escapeHTML(surname(player.player))}</span><b>${fmt(player.projected_points)}</b>${range}${rangeBar(player.interval_80, player.projected_points)}</li>`;
+      return `<li><span title="${escapeHTML(player.player)}"${surname(player.player).length > LONG_NAME ? ' class="long-name"' : ""}>${escapeHTML(surname(player.player))}</span><b>${fmt(player.projected_points)}</b>${range}${rangeBar(player.interval_80, player.projected_points)}</li>`;
     }).join("");
     return `<div><h3>${escapeHTML(team.team)}</h3>${rows ? `<ul>${rows}</ul>` : '<p class="tonight-pending">No recent games</p>'}</div>`;
   };
@@ -194,7 +199,7 @@ async function loadTonight() {
     $("tonight-content").innerHTML = `${degradedNotice(data.degraded)}${stale}
       <div id="tonight-recap-top" hidden></div>
       <div class="tonight-grid">${games.map(game => cardHTML(game, firstTip)).join("")}</div>
-      <p class="tonight-note" id="tonight-scorer-note">Pre-game win chances from team form, rest and home court; games stay here until they're over. Scorers: each team's two highest projections from its usual rotation (80% range in small type and as a bar on a 0–50 point scale); no injury news is used, so check it before tip-off. Chips: percentage points each factor adds to the favorite's edge.</p>
+      <p class="tonight-note" id="tonight-scorer-note">Pre-game win chances from team form, rest and home court; games stay here until they're over. Scorers: each team's two highest projections from its usual rotation (80% range in small type and as a bar on a 0–50 point scale); no injury news is used, so check the <a href="${injuryReportURL(data.season)}" target="_blank" rel="noopener">official injury report</a> before tip-off. Chips: percentage points each factor adds to the favorite's edge.</p>
       <div id="tonight-recap-bottom" hidden></div>`;
     loadScorers(request);
     loadRecap(request, data.season, firstTip);

@@ -60,9 +60,13 @@ function finalRow(game) {
   </button>`;
 }
 
-function section(title, rows, rowHTML, note = "") {
+// foldAfterFirst: later upcoming days carry no win chances yet (only the next
+// slate is predicted), so they sit folded behind their date.
+function section(title, rows, rowHTML, note = "", foldAfterFirst = false) {
   if (!rows.length) return "";
-  const days = groupByDay(rows).map(([date, games]) => `<div class="game-day"><h3>${escapeHTML(dayLabel(date))}</h3>${games.map(rowHTML).join("")}</div>`).join("");
+  const days = groupByDay(rows).map(([date, games], index) => foldAfterFirst && index > 0
+    ? `<details class="game-day"><summary><h3>${escapeHTML(dayLabel(date))}</h3><small>${games.length} ${games.length === 1 ? "game" : "games"}</small></summary>${games.map(rowHTML).join("")}</details>`
+    : `<div class="game-day"><h3>${escapeHTML(dayLabel(date))}</h3>${games.map(rowHTML).join("")}</div>`).join("");
   return `<section class="game-section"><h2 class="game-section-title">${title} <small>${rows.length} games</small></h2>${days}${note}</section>`;
 }
 
@@ -75,7 +79,7 @@ function renderGames(team = "") {
     : "";
   const upcomingNote = slateOdds.size ? `${staleOdds}<p class="game-note">Pre-game win chances for the next slate only, from team form, rest and home court.</p>` : "";
   const finalNote = picks.size ? '<p class="game-note">✓ / ✗: the model\'s last pre-game pick, logged before tip-off. "—": no pick counted (none logged within 36 hours of tip-off).</p>' : "";
-  $("games-output").innerHTML = section("Upcoming", upcoming, upcomingRow, upcomingNote) + section("Final scores", finals, finalRow, finalNote)
+  $("games-output").innerHTML = section("Upcoming", upcoming, upcomingRow, upcomingNote, true) + section("Final scores", finals, finalRow, finalNote)
     || '<div class="panel empty-state"><div><h2>No games found</h2><p>Try a different team filter.</p></div></div>';
 }
 
