@@ -14,7 +14,7 @@ const average = (rows, key) => {
   return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0;
 };
 const chartWidth = (target, maximum = 960) => Math.max(
-  300,
+  260,
   Math.min(maximum, Math.floor(target.getBoundingClientRect().width || maximum)),
 );
 
@@ -48,7 +48,18 @@ export function mountChart(target, {
 
   const plotHost = document.createElement("div");
   plotHost.className = "plot-host";
-  const rendered = plotFactory(chartWidth(target));
+  // Render at the plot area's own width (inside the figure's padding), so
+  // the SVG isn't scaled down and its text stays at the size set below.
+  figure.append(heading, plotHost);
+  target.replaceChildren(figure);
+  let rendered;
+  try {
+    rendered = plotFactory(chartWidth(plotHost));
+  } catch (error) {
+    console.error(error);
+    plotUnavailable(target, tableHTML);
+    return;
+  }
   rendered.classList?.add("possession-plot");
   // Each chart is one labelled image (its takeaway and data table carry the
   // detail). Plot labels inner <g> marks, which ARIA forbids without a role,
@@ -59,7 +70,6 @@ export function mountChart(target, {
     svg.querySelectorAll("g[aria-label]").forEach((group) => group.setAttribute("aria-hidden", "true"));
   }
   plotHost.append(rendered);
-  figure.append(heading, plotHost);
 
   if (description) {
     const caption = document.createElement("figcaption");
@@ -81,7 +91,6 @@ export function mountChart(target, {
     details.append(summary, table);
     figure.append(details);
   }
-  target.replaceChildren(figure);
 }
 
 export function exploreScatterPlot(rows, xKey, yKey, labels) {
@@ -97,9 +106,9 @@ export function exploreScatterPlot(rows, xKey, yKey, labels) {
     marginTop: 20,
     marginRight: 30,
     marginBottom: 52,
-    marginLeft: 58,
+    marginLeft: 70,
     grid: true,
-    style: { background: "transparent", color: PAPER, fontSize: "11px" },
+    style: { background: "transparent", color: PAPER, fontSize: "12px" },
     ariaLabel: `${labels.y} by ${labels.x} player scatterplot`,
     ariaDescription: `Players above and right of the dashed league-average lines are stronger on both selected measures. ${data.length} qualified players are shown.`,
     x: { label: labels.x, nice: true },
@@ -122,7 +131,7 @@ export function exploreScatterPlot(rows, xKey, yKey, labels) {
         y: yKey,
         text: "PLAYER_NAME",
         dy: -10,
-        fontSize: width < 520 ? 8 : 10,
+        fontSize: width < 520 ? 11 : 12,
         fill: PAPER,
       }),
       Plot.tip(data, Plot.pointer({
@@ -147,10 +156,10 @@ export function winIntervalPlot(rows, conference) {
   return (width) => Plot.plot({
     width,
     height: Math.max(340, data.length * 27 + 62),
-    marginLeft: 48,
+    marginLeft: 58,
     marginRight: 38,
     marginBottom: 42,
-    style: { background: "transparent", color: PAPER, fontSize: "10px" },
+    style: { background: "transparent", color: PAPER, fontSize: "12px" },
     ariaLabel: `${conference} projected wins interval plot`,
     ariaDescription: "Each horizontal line is the 10th-to-90th percentile win range. The dot is the median projection.",
     x: { label: "Projected wins · P10 — median — P90", grid: true, nice: true },
@@ -176,10 +185,10 @@ export function probabilityPlot(rows, label, key, color = BLUE, limit = 15) {
   return (width) => Plot.plot({
     width,
     height: Math.max(310, data.length * 25 + 58),
-    marginLeft: 48,
+    marginLeft: 58,
     marginRight: 48,
     marginBottom: 40,
-    style: { background: "transparent", color: PAPER, fontSize: "10px" },
+    style: { background: "transparent", color: PAPER, fontSize: "12px" },
     ariaLabel: `${label} probability dot plot`,
     ariaDescription: `The ${data.length} strongest teams are ordered from highest to lowest ${label.toLowerCase()} probability.`,
     x: { label: `${label} probability`, domain: [0, 100], tickFormat: (value) => `${value}%`, grid: true },
@@ -194,7 +203,7 @@ export function probabilityPlot(rows, label, key, color = BLUE, limit = 15) {
         dx: 9,
         textAnchor: "start",
         fill: PAPER,
-        fontSize: 9,
+        fontSize: 11,
       }),
     ],
   });
@@ -214,10 +223,10 @@ export function playerIntervalPlot(rows) {
   return (width) => Plot.plot({
     width,
     height: data.length * 25 + 70,
-    marginLeft: width < 520 ? 102 : 145,
+    marginLeft: width < 624 ? 122 : 174,
     marginRight: 40,
     marginBottom: 42,
-    style: { background: "transparent", color: PAPER, fontSize: width < 520 ? "9px" : "10px" },
+    style: { background: "transparent", color: PAPER, fontSize: width < 520 ? "11px" : "12px" },
     ariaLabel: "Top projected player points interval plot",
     ariaDescription: "The twenty highest median scoring projections are shown with their low-to-high forecast intervals.",
     x: { label: "Projected points per game · low — median — high", grid: true },
@@ -240,10 +249,10 @@ export function matchupRankPlot(metrics, away, home) {
   return (width) => Plot.plot({
     width,
     height: Math.max(330, data.length * 31 + 72),
-    marginLeft: width < 520 ? 118 : 170,
+    marginLeft: width < 624 ? 142 : 204,
     marginRight: 28,
     marginBottom: 46,
-    style: { background: "transparent", color: PAPER, fontSize: "10px" },
+    style: { background: "transparent", color: PAPER, fontSize: "12px" },
     ariaLabel: `${away} and ${home} league rank comparison`,
     ariaDescription: "Connected dots compare both teams on a common league-rank scale. Rank one is best.",
     x: { label: "League rank · better →", domain: [30, 1], grid: true },
@@ -279,14 +288,14 @@ export function driverWaterfallPlot(drivers, away, home) {
   return (width) => Plot.plot({
     width,
     height: Math.max(300, data.length * 37 + 70),
-    marginLeft: width < 520 ? 118 : 175,
+    marginLeft: width < 624 ? 142 : 210,
     marginRight: 34,
     marginBottom: 46,
-    style: { background: "transparent", color: PAPER, fontSize: "10px" },
+    style: { background: "transparent", color: PAPER, fontSize: "12px" },
     ariaLabel: "Cumulative matchup model driver waterfall",
     ariaDescription: `Steps to the right move the prediction toward ${home}; steps to the left move it toward ${away}.`,
     x: { label: "Cumulative log-odds contribution", grid: true },
-    y: { label: null, domain: data.map((row) => row.label) },
+    y: { label: null, domain: data.map((row) => row.label), tickFormat: clip(width, 34, 22) },
     color: { domain: [away, home], range: [BLUE, ORANGE] },
     symbol: { domain: [away, home], range: ["circle", "square"], legend: true },
     marks: [
@@ -312,7 +321,7 @@ const GRID = "#2a3039";
 export const SHAPES = ["circle", "square", "triangle", "diamond"];
 const HOME = SERIES[0];
 const AWAY = SERIES[1];
-const darkStyle = (width, size = 10) => ({
+const darkStyle = (width, size = 12) => ({
   background: "transparent",
   color: PAPER,
   fontSize: `${width < 520 ? size - 1 : size}px`,
@@ -344,7 +353,7 @@ export function careerTrendPlot(seasons) {
     marginTop: 16,
     marginRight: width < 520 ? 66 : 80,
     marginBottom: 40,
-    marginLeft: 40,
+    marginLeft: 48,
     style: darkStyle(width),
     ariaLabel: "Career per-game points, rebounds, and assists by season",
     ariaDescription: `${new Set(data.map((row) => row.season)).size} seasons. All three measures are per game on one axis.`,
@@ -357,7 +366,7 @@ export function careerTrendPlot(seasons) {
       Plot.dot(data, { x: "year", y: "value", fill: "stat", r: single ? 6 : 3, stroke: "#15191f", strokeWidth: 2 }),
       Plot.text(data, Plot.selectLast({
         x: "year", y: "value", z: "stat", text: (row) => `${row.stat} ${row.value.toFixed(1)}`,
-        dx: 8, textAnchor: "start", fill: PAPER, fontSize: 9,
+        dx: 8, textAnchor: "start", fill: PAPER, fontSize: 11,
       })),
       Plot.tip(data, Plot.pointer({
         x: "year", y: "value",
@@ -383,7 +392,7 @@ export function percentileDotPlot(percentiles, peerLabel = "league") {
   return (width) => Plot.plot({
     width,
     height: data.length * 28 + 56,
-    marginLeft: width < 520 ? 92 : 112,
+    marginLeft: width < 624 ? 110 : 134,
     marginRight: 36,
     marginBottom: 40,
     style: darkStyle(width),
@@ -398,10 +407,10 @@ export function percentileDotPlot(percentiles, peerLabel = "league") {
       Plot.dot(data, { x: "value", y: "label", fill: ORANGE, r: 5, stroke: "#15191f", strokeWidth: 2 }),
       // Plot's dx is a constant, so near-100 labels go in a separate left-anchored mark.
       Plot.text(data.filter((row) => row.value <= 88), {
-        x: "value", y: "label", text: (row) => `${Math.round(row.value)}`, dx: 10, textAnchor: "start", fill: PAPER, fontSize: 9,
+        x: "value", y: "label", text: (row) => `${Math.round(row.value)}`, dx: 10, textAnchor: "start", fill: PAPER, fontSize: 11,
       }),
       Plot.text(data.filter((row) => row.value > 88), {
-        x: "value", y: "label", text: (row) => `${Math.round(row.value)}`, dx: -10, textAnchor: "end", fill: PAPER, fontSize: 9,
+        x: "value", y: "label", text: (row) => `${Math.round(row.value)}`, dx: -10, textAnchor: "end", fill: PAPER, fontSize: 11,
       }),
       Plot.tip(data, Plot.pointerY({
         x: "value", y: "label",
@@ -423,7 +432,7 @@ export function compareDumbbellPlot(names, percentiles, metrics) {
   return (width) => Plot.plot({
     width,
     height: rows.length * 34 + 70,
-    marginLeft: width < 520 ? 96 : 120,
+    marginLeft: width < 624 ? 115 : 144,
     marginRight: 24,
     marginBottom: 40,
     style: darkStyle(width),
@@ -460,7 +469,7 @@ export function compareCareerPlot(names, careerSeasons, key = "PTS", label = "Po
     marginTop: 16,
     marginRight: width < 520 ? 64 : 84,
     marginBottom: 40,
-    marginLeft: 40,
+    marginLeft: 48,
     style: darkStyle(width),
     ariaLabel: `${label} by season for ${names.join(", ")}`,
     ariaDescription: "One line per player across their career seasons on a shared per-game axis.",
@@ -474,7 +483,7 @@ export function compareCareerPlot(names, careerSeasons, key = "PTS", label = "Po
       Plot.dot(data, { x: "year", y: "value", fill: "name", symbol: "name", r: 3.5, stroke: "#15191f", strokeWidth: 1 }),
       Plot.text(data, Plot.selectLast({
         x: "year", y: "value", z: "name", text: (row) => row.name.split(" ").at(-1),
-        dx: 7, textAnchor: "start", fill: PAPER, fontSize: 9,
+        dx: 7, textAnchor: "start", fill: PAPER, fontSize: 11,
       })),
       Plot.tip(data, Plot.pointer({
         x: "year", y: "value",
@@ -507,8 +516,8 @@ export function splitSmallMultiples(rows, metrics) {
       panel.append(title, Plot.plot({
         width: panelWidth,
         height: order.length * 22 + 44,
-        marginLeft: 78,
-        marginRight: 34,
+        marginLeft: 94,
+        marginRight: 48, // room for an 11px value label at the scale's end
         marginBottom: 30,
         style: darkStyle(panelWidth, 9),
         ariaLabel: `${label} by split`,
@@ -520,7 +529,7 @@ export function splitSmallMultiples(rows, metrics) {
           Plot.dot(data, { x: "value", y: "split", fill: ORANGE, r: 4.5, stroke: "#15191f", strokeWidth: 1.5 }),
           Plot.text(data, {
             x: "value", y: "split", text: (row) => (percent ? `${row.value.toFixed(1)}%` : signedMetric ? signed(row.value) : row.value.toFixed(1)),
-            dx: 9, textAnchor: "start", fill: MUTED, fontSize: 8,
+            dx: 9, textAnchor: "start", fill: MUTED, fontSize: 11,
           }),
           Plot.tip(data, Plot.pointerY({
             x: "value", y: "split",
@@ -548,7 +557,7 @@ export function teamQuadrantPlot(leagueForm, team) {
     marginTop: 24,
     marginRight: 24,
     marginBottom: 46,
-    marginLeft: 52,
+    marginLeft: 62,
     style: darkStyle(width),
     ariaLabel: `${team} offense and defense versus the league`,
     ariaDescription: `Offensive rating runs left to right; defensive rating is flipped so better defense is higher. Solid grey lines mark league averages across ${data.length} teams.`,
@@ -557,9 +566,9 @@ export function teamQuadrantPlot(leagueForm, team) {
     marks: [
       Plot.ruleX([ortgMean], { stroke: MUTED }),
       Plot.ruleY([drtgMean], { stroke: MUTED }),
-      Plot.text(["Good offense · good defense"], { frameAnchor: "top-right", dy: -14, fill: MUTED, fontSize: 9 }),
+      Plot.text(["Good offense · good defense"], { frameAnchor: "top-right", dy: -14, fill: MUTED, fontSize: 11 }),
       Plot.dot(others, { x: "ortg", y: "drtg", fill: MUTED, fillOpacity: 0.7, r: 5 }),
-      Plot.text(others, { x: "ortg", y: "drtg", text: "team", dy: -10, fill: MUTED, fontSize: 8 }),
+      Plot.text(others, { x: "ortg", y: "drtg", text: "team", dy: -10, fill: MUTED, fontSize: 11 }),
       Plot.dot(selected, { x: "ortg", y: "drtg", fill: ORANGE, r: 9, stroke: "#15191f", strokeWidth: 2 }),
       Plot.text(selected, { x: "ortg", y: "drtg", text: "team", dy: -16, fill: PAPER, fontSize: 12, fontWeight: 700 }),
       Plot.tip(data, Plot.pointer({
@@ -586,7 +595,7 @@ export function fourFactorBulletPlot(factors, labels, teamCount = 30) {
   return (width) => Plot.plot({
     width,
     height: data.length * 32 + 56,
-    marginLeft: width < 520 ? 104 : 120,
+    marginLeft: width < 624 ? 125 : 144,
     marginRight: 96,
     marginBottom: 40,
     style: darkStyle(width),
@@ -600,7 +609,7 @@ export function fourFactorBulletPlot(factors, labels, teamCount = 30) {
       Plot.tickX(data, { y: "label", x: median, stroke: PAPER, strokeOpacity: 0.7, strokeWidth: 2 }),
       Plot.text(data, {
         y: "label", x: 1, text: (row) => `#${row.rank} · ${row.value.toFixed(1)}%`,
-        dx: 8, textAnchor: "start", fill: PAPER, fontSize: 9,
+        dx: 8, textAnchor: "start", fill: PAPER, fontSize: 11,
       }),
       Plot.tip(data, Plot.pointerY({
         y: "label", x: "rank",
@@ -618,7 +627,7 @@ export function onOffSwingPlot(rows) {
   return (width) => Plot.plot({
     width,
     height: data.length * 25 + 82,
-    marginLeft: width < 520 ? 104 : 140,
+    marginLeft: width < 624 ? 125 : 168,
     marginRight: 44,
     marginBottom: 40,
     style: darkStyle(width),
@@ -632,11 +641,11 @@ export function onOffSwingPlot(rows) {
       Plot.barX(data, { y: "PLAYER_NAME", x: "swing", fill: "sign", insetTop: 5, insetBottom: 5, rx: 2 }),
       Plot.ruleX([0], { stroke: PAPER, strokeOpacity: 0.55 }),
       Plot.text(data.filter((row) => row.swing >= 0), {
-        y: "PLAYER_NAME", x: "swing", text: (row) => signed(row.swing), dx: 6, textAnchor: "start", fill: PAPER, fontSize: 9,
+        y: "PLAYER_NAME", x: "swing", text: (row) => signed(row.swing), dx: 6, textAnchor: "start", fill: PAPER, fontSize: 11,
       }),
       // Negative values sit just right of zero so they never collide with the name axis.
       Plot.text(data.filter((row) => row.swing < 0), {
-        y: "PLAYER_NAME", x: 0, text: (row) => signed(row.swing), dx: 6, textAnchor: "start", fill: PAPER, fontSize: 9,
+        y: "PLAYER_NAME", x: 0, text: (row) => signed(row.swing), dx: 6, textAnchor: "start", fill: PAPER, fontSize: 11,
       }),
       Plot.tip(data, Plot.pointerY({
         y: "PLAYER_NAME", x: "swing",
@@ -657,7 +666,7 @@ export function leaderboardPlot(records, { key, label, nameKey, percent = false,
   return (width) => Plot.plot({
     width,
     height: data.length * 25 + 60,
-    marginLeft: width < 520 ? 110 : 150,
+    marginLeft: width < 624 ? 132 : 180,
     marginRight: 52,
     marginBottom: 40,
     style: darkStyle(width),
@@ -668,7 +677,7 @@ export function leaderboardPlot(records, { key, label, nameKey, percent = false,
     marks: [
       Plot.barX(data, { y: "name", x: "value", fill: ORANGE, insetTop: 5, insetBottom: 5, rx: 2 }),
       Plot.ruleX([0], { stroke: GRID }),
-      Plot.text(data, { y: "name", x: "value", text: (row) => format(row.value), dx: 6, textAnchor: "start", fill: PAPER, fontSize: 9 }),
+      Plot.text(data, { y: "name", x: "value", text: (row) => format(row.value), dx: 6, textAnchor: "start", fill: PAPER, fontSize: 11 }),
       Plot.tip(data, Plot.pointerY({
         y: "name", x: "value", title: (row) => `${row.name}${row.team ? ` · ${row.team}` : ""}\n${label}: ${format(row.value)}`,
       })),
@@ -700,7 +709,7 @@ export function metricScatterPlot(records, { xKey, yKey, xLabel, yLabel, nameKey
     marginTop: 20,
     marginRight: 30,
     marginBottom: 48,
-    marginLeft: 58,
+    marginLeft: 70,
     grid: true,
     style: darkStyle(width),
     ariaLabel: `${yLabel} by ${xLabel} scatterplot`,
@@ -732,7 +741,7 @@ export function advancedBoxDumbbellPlot(advanced, away, home) {
   return (width) => Plot.plot({
     width,
     height: rows.length * 40 + 82,
-    marginLeft: width < 520 ? 112 : 132,
+    marginLeft: width < 624 ? 134 : 158,
     marginRight: 28,
     marginBottom: 40,
     style: darkStyle(width),
@@ -762,7 +771,7 @@ export function gameFlowPlot(timeline, away, home) {
     marginTop: 18,
     marginRight: 54,
     marginBottom: 40,
-    marginLeft: 44,
+    marginLeft: 53,
     style: darkStyle(width),
     ariaLabel: `${home} win probability through the game`,
     ariaDescription: `Above 50% favours ${home}; below favours ${away}. Vertical rules mark period breaks.`,
@@ -771,11 +780,11 @@ export function gameFlowPlot(timeline, away, home) {
     marks: [
       Plot.ruleX(periods.filter((minute) => minute < end), { stroke: GRID }),
       Plot.ruleY([50], { stroke: MUTED }),
-      Plot.text([`${home} favoured`], { frameAnchor: "top-left", dx: 6, dy: 4, fill: MUTED, fontSize: 9 }),
-      Plot.text([`${away} favoured`], { frameAnchor: "bottom-left", dx: 6, dy: -4, fill: MUTED, fontSize: 9 }),
+      Plot.text([`${home} favoured`], { frameAnchor: "top-left", dx: 6, dy: 4, fill: MUTED, fontSize: 11 }),
+      Plot.text([`${away} favoured`], { frameAnchor: "bottom-left", dx: 6, dy: -4, fill: MUTED, fontSize: 11 }),
       Plot.lineY(data, { x: "minute", y: "probability", stroke: HOME, strokeWidth: 2, curve: "step-after" }),
       Plot.dot(data.slice(-1), { x: "minute", y: "probability", fill: HOME, r: 5, stroke: "#15191f", strokeWidth: 2 }),
-      Plot.text(data.slice(-1), { x: "minute", y: "probability", text: (point) => `${point.probability.toFixed(0)}%`, dx: 9, textAnchor: "start", fill: PAPER, fontSize: 10 }),
+      Plot.text(data.slice(-1), { x: "minute", y: "probability", text: (point) => `${point.probability.toFixed(0)}%`, dx: 9, textAnchor: "start", fill: PAPER, fontSize: 11 }),
       Plot.ruleX(data, Plot.pointerX({ x: "minute", stroke: MUTED })),
       Plot.tip(data, Plot.pointerX({
         x: "minute", y: "probability",
@@ -795,7 +804,7 @@ export function calibrationPlot(rows) {
     marginTop: 16,
     marginRight: 20,
     marginBottom: 46,
-    marginLeft: 52,
+    marginLeft: 62,
     style: darkStyle(width),
     ariaLabel: "Playoff probability calibration curve",
     ariaDescription: "Points on the diagonal mean forecasts matched observed playoff rates. Dot area is the number of team-seasons in the bin.",
@@ -804,7 +813,7 @@ export function calibrationPlot(rows) {
     r: { range: [4, 13] },
     marks: [
       Plot.line([[0, 0], [100, 100]], { stroke: MUTED, strokeWidth: 1.5 }),
-      Plot.text(["Perfect calibration"], { x: 70, y: 76, rotate: 0, fill: MUTED, fontSize: 9, textAnchor: "end" }),
+      Plot.text(["Perfect calibration"], { x: 70, y: 76, rotate: 0, fill: MUTED, fontSize: 11, textAnchor: "end" }),
       Plot.link(data, { x1: "forecast", y1: "forecast", x2: "forecast", y2: "observed", stroke: ORANGE, strokeOpacity: 0.45, strokeWidth: 2 }),
       Plot.lineY(data, { x: "forecast", y: "observed", stroke: ORANGE, strokeWidth: 2 }),
       Plot.dot(data, { x: "forecast", y: "observed", r: "count", fill: ORANGE, stroke: "#15191f", strokeWidth: 2 }),
@@ -822,18 +831,18 @@ export function journeyPlot(journey) {
   return (width) => Plot.plot({
     width,
     height: data.length * 30 + 56,
-    marginLeft: width < 520 ? 130 : 190,
+    marginLeft: width < 624 ? 156 : 228,
     marginRight: 44,
     marginBottom: 40,
     style: darkStyle(width),
     ariaLabel: "Outcome model accuracy by modeling stage",
     ariaDescription: "Holdout accuracy for each modeling stage in the order it was tried. The axis is zoomed to the observed range, not zero-based.",
     x: { label: "Holdout accuracy (%) · zoomed", nice: true, grid: true },
-    y: { label: null, domain: data.map((row) => row.stage), tickFormat: clip(width, 30, 18) },
+    y: { label: null, domain: data.map((row) => row.stage), tickFormat: clip(width, 30, 24) },
     marks: [
       Plot.line(data, { x: "accuracy", y: "stage", stroke: MUTED, strokeWidth: 1.5 }),
       Plot.dot(data, { x: "accuracy", y: "stage", fill: (row) => (row.accuracy === best ? ORANGE : MUTED), r: 5.5, stroke: "#15191f", strokeWidth: 2 }),
-      Plot.text(data, { x: "accuracy", y: "stage", text: (row) => `${row.accuracy.toFixed(1)}%`, dx: 10, textAnchor: "start", fill: PAPER, fontSize: 9 }),
+      Plot.text(data, { x: "accuracy", y: "stage", text: (row) => `${row.accuracy.toFixed(1)}%`, dx: 10, textAnchor: "start", fill: PAPER, fontSize: 11 }),
     ],
   });
 }
