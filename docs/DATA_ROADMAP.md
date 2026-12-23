@@ -41,8 +41,8 @@ models already train from.
 
 | # | Data | Source | Status here | Notes |
 |---|------|--------|-------------|-------|
-| 8 | **Injury/availability reports** | Official NBA injury report PDFs (`ak-static.cms.nba.com/referee/injury/…`) | **Built (2026-11-19)**: reachable in season; scraping approved under the CLAUDE.md guardrails | The single biggest missing signal for game outcome — a star sitting swings win probability by 5–10%. `nba_insights.injuries` logs every report (index page + one PDF per report, cached) and derives each team's expected minutes out; the market tracker records an injury-adjusted model probability beside the full-strength one, so the scorecard measures whether it helps. Not yet wired into the live API predictions. |
-| 9 | **Betting market lines** (moneyline, spread, totals) | [The Odds API](https://the-odds-api.com) — free tier 500 req/mo | Not probed (needs API key) | Closing lines are the strongest public predictor (~70% accuracy). Two honest uses: as a benchmark our model is measured against, or as a feature (then the model becomes "market + residual"). Requires a key and attribution; free tier is enough for one snapshot per game day. |
+| 8 | **Injury/availability reports** | Official NBA injury report PDFs (`ak-static.cms.nba.com/referee/injury/…`) | **Built (2026-11-19)**: reachable in season; scraping approved under the CLAUDE.md guardrails | The single biggest missing signal for game outcome — a star sitting swings win probability by 5–10%. `nba_insights.injuries` logs every report (index page + one PDF per report, cached) and derives each team's expected minutes out; the market tracker records an injury-adjusted model probability beside the full-strength one, so the scorecard measures whether it helps. Kept out of the public API predictions by design (scraped data). |
+| 9 | **Betting market lines** (moneyline, spread, totals) | [The Odds API](https://the-odds-api.com) — free tier 500 req/mo | **Built another way (2026-12-19, #114)**: free Kalshi/Polymarket prices, so no API key | Closing lines are the strongest public predictor (~70% accuracy). Two honest uses: as a benchmark our model is measured against, or as a feature (then the model becomes "market + residual"). Built as the benchmark (`nba_insights.markets`), game-winner prices only. The Odds API would still need a key and attribution. |
 | 10 | **Play-by-play / possessions** | `PlayByPlayV3` (nba_api) or pbpstats.com | Not probed (heavy: ~1 request per game) | Unlocks RAPM-style player impact and garbage-time filtering — the *right* foundation for the lineup model, but a multi-week project and ~1,230 requests per season. Do this last, only if Tier 1–2 plateaus. |
 
 ## What NOT to add
@@ -103,8 +103,11 @@ Measured on the same 1,071-game 2025-26 holdout:
   early-season absences were invisible without the prior). Result on the
   same holdout: **68.3% → 69.2%**, log loss 0.603 → **0.588**. At
   inference the outcome tab has a "who's out?" picker (Dončić out moves
-  LAL from 58% to 53% at home). A live injury-report *feed* (know who's
-  out without asking the user) is still bead 1nn — re-probe in season.
+  LAL from 58% to 53% at home).
+  *Update (2026-12-19):* the live injury-report feed is built (#114, bead 1nn
+  closed) and feeds the market tracker's injury-adjusted probability. Public
+  predictions still use the picker, because scraped reports stay out of the
+  public API/PWA.
 - **#10 play-by-play — phase 1 built; garbage-time result negative.**
   Full PBP ingest + resumable season backfill shipped (4 seasons cached,
   ~4,900 games). The first hypothesis — garbage-time-filtered net rating —
@@ -114,7 +117,10 @@ Measured on the same 1,071-game 2025-26 holdout:
   was not shipped. The PBP corpus stays: it's the foundation for
   stint/lineup-level modeling (the phase where GT filtering should
   actually matter, since stints are short windows).
-- **#9 unchanged** — odds benchmark needs a key.
+- **#9 betting lines — unchanged in this round.** *Update (2026-12-19):*
+  benchmark built with free Kalshi/Polymarket prices instead of The Odds API
+  (#114): `python -m nba_insights.markets report` scores the model against
+  closing prices. They are a benchmark only, not a model feature.
 
 ## Status update (2026-07-15): feature-engineering round on existing data
 
@@ -138,8 +144,9 @@ Three candidates tested on the standard holdout (baseline 69.2% / 0.588):
   learner* on raw play-by-play sequences (player/lineup embeddings), a
   multi-week project with the ~70% market ceiling capping the upside.
 
-Remaining known lever: real injury/availability *feeds* at inference time
-(bead 1nn, in season). Beyond that, the market ceiling (~70%) is close —
+Remaining known lever at the time: real injury/availability *feeds* at
+inference time (since built for the market tracker, #114; not used in public
+predictions). Beyond that, the market ceiling (~70%) is close —
 gains from here are fractions of a point.
 
 ## Status update (2026-07-15, round 3): points model + coverage
