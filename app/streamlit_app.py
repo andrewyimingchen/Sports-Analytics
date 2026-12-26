@@ -3266,7 +3266,8 @@ def markets_page(client: NBAClient) -> None:
             "the bar for a real edge. CLV: average line move toward the model's side "
             "between open and close. ROI: flat bets on the model's side at the closing "
             "ask, before exchange fees. MODEL_INJ is injury-adjusted and covers only "
-            "games the official report covered."
+            "games the official report covered. Games last priced over an hour before "
+            "tip-off are left out."
         )
         st.dataframe(
             card,

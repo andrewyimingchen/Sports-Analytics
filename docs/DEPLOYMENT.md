@@ -191,7 +191,9 @@ latest logged report for the injury-adjusted model column. Scraped under the
 CLAUDE.md guardrails: personal use only.
 
 The timer snapshots every 15 minutes from 09:00 to 23:45 local time, so a
-game's "closing" line is at most ~15 minutes before tip-off. The model column
+game's "closing" line is at most ~15 minutes before tip-off. If the host was
+off and the last price is over an hour older than tip-off, `report` leaves the
+game out and the game-day note marks the price as old. The model column
 uses full-strength rosters, exactly what `/predict/game` serves. Results come
 from the season schedule, which refreshes daily, so a night's games enter the
 report after the next pipeline run.

@@ -182,6 +182,15 @@ def test_market_scorecard_clv_and_roi_on_model_side():
     assert card["MARKET_LOG_LOSS"] == pytest.approx(-math.log(0.64))
 
 
+def test_market_scorecard_skips_games_last_priced_long_before_tip():
+    # tip-off is 01:00Z: an outage after 12:00Z leaves no closing price
+    games = schedule_games(make_schedule())
+    old = pd.DataFrame([snapshot_row("2026-11-19T12:00Z", 0.60, 0.70, 0.59, 0.61)])
+    assert market_scorecard(opening_closing(old), games).empty
+    edge_of_limit = pd.DataFrame([snapshot_row("2026-11-20T00:00Z", 0.60, 0.70, 0.59, 0.61)])
+    assert market_scorecard(opening_closing(edge_of_limit), games).iloc[0]["GAMES"] == 1
+
+
 def test_game_lines_put_open_and_close_beside_the_model():
     snaps = pd.DataFrame(
         [

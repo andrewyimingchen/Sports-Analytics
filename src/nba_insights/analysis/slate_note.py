@@ -23,6 +23,7 @@ import numpy as np
 import pandas as pd
 
 from nba_insights.analysis.injuries import EASTERN
+from nba_insights.analysis.markets import PRICE_MAX_AGE
 from nba_insights.analysis.track_record import describe_gap
 
 NOTE_START = "%% possession-lab:start %%"
@@ -38,8 +39,6 @@ MIN_TRACKED_GAMES = 100
 MIN_SHOWN_MINUTES = 5.0
 # a drift report older than this means the nightly pipeline missed a run
 DRIFT_REPORT_MAX_AGE = pd.Timedelta(hours=36)
-# snapshots run every 15 minutes, so an older price means the tracker missed runs
-PRICE_MAX_AGE = pd.Timedelta(hours=1)
 STALE_MARK = "⚠️"
 
 
@@ -143,7 +142,7 @@ def track_record(scorecard: pd.DataFrame) -> tuple[bool, str]:
     label = "injury-adjusted model" if model == "MODEL_INJ" else "model"
     losses = ", ".join(f"{row.SOURCE} {row.MARKET_LOG_LOSS:.3f}" for row in card.itertuples())
     summary = (
-        f"{games} finished games tracked: {label} log loss "
+        f"{games} finished games with a closing price: {label} log loss "
         f"{card['MODEL_LOG_LOSS'].mean():.3f} vs closing price ({losses}). Lower is better."
     )
     return games >= MIN_TRACKED_GAMES and beats, summary

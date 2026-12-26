@@ -96,7 +96,7 @@ def test_track_record_needs_volume_and_a_better_log_loss():
     assert track_record(scorecard(40, 0.55))[0] is False  # too few games
     assert track_record(scorecard(150, 0.65))[0] is False  # worse than market
     earned, summary = track_record(scorecard(150, 0.55))
-    assert earned and "150 finished games" in summary
+    assert earned and "150 finished games with a closing price" in summary
 
 
 def render(
