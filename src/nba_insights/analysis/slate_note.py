@@ -189,9 +189,9 @@ def _stale_callout(slate: pd.DataFrame, ages: pd.Series) -> list[str]:
     unit = "hour" if hours == "1" else "hours"
     return [
         f"> [!warning] Old prices ({STALE_MARK})",
-        f"> {len(old)} of {len(slate)} games: last priced {hours} {unit} before tip-off (or before "
-        "this update, if not tipped yet), because the tracker missed later snapshots. These are "
-        "not closing lines, and the market may have moved since: don't rely on their gaps.",
+        f"> {len(old)} of {len(slate)} games: the oldest price used is from {hours} {unit} before "
+        "tip-off (or before this update, if not tipped yet). These are not closing lines, and "
+        "the market may have moved since: don't rely on their gaps.",
         "",
     ]
 
@@ -507,11 +507,14 @@ def render_note(
     if following:
         nav.append(f"[[{note_name(following)}]] →")
     stamp = updated.tz_convert(EASTERN).strftime("%Y-%m-%d %I:%M %p ET")
-    final_status = (
-        f"Final: results are in, but prices marked {STALE_MARK} are not closing lines."
-        if stale_games
-        else "Final: closing lines and results."
-    )
+    if slate["PRICE"].isna().all():
+        final_status = "Final: results only; no prices were logged."
+    elif stale_games:
+        final_status = (
+            f"Final: results are in, but prices marked {STALE_MARK} are not closing lines."
+        )
+    else:
+        final_status = "Final: closing lines and results."
     status = (
         final_status
         if final

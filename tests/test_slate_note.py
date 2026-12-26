@@ -140,7 +140,7 @@ def test_final_note_flags_prices_taken_long_before_tip():
         (1.0, 1.0),
     )
     assert "[!warning] Old prices" in block
-    assert "1 of 2 games: last priced 24 hours before tip-off" in block
+    assert "1 of 2 games: the oldest price used is from 24 hours before tip-off" in block
     assert "Final: closing lines" not in block
     assert "| .350 | ⚠️ .305 |" in block  # slate row
     assert "| BKN vs ORL | .385 | ⚠️ .305 |" in block  # parlay leg
@@ -156,7 +156,7 @@ def test_final_note_with_prices_up_to_tip_has_no_flag():
 def test_pending_note_measures_price_age_from_the_update():
     # hours before tip-off, but only minutes old when the note was written
     assert "⚠️" not in render_at("2026-11-20T15:01Z", ["2026-11-20T15:00Z"] * 3)
-    assert "2 of 2 games: last priced 3 hours" in render_at(
+    assert "2 of 2 games: the oldest price used is from 3 hours" in render_at(
         "2026-11-20T15:00Z", ["2026-11-20T12:00Z"] * 3
     )
 
@@ -172,6 +172,7 @@ def test_unpriced_games_are_not_flagged_as_old():
         updated=pd.Timestamp("2026-11-21T14:00Z"),
     )
     assert "⚠️" not in block
+    assert "Final: results only; no prices were logged." in block
 
 
 WINS_DAY = {
