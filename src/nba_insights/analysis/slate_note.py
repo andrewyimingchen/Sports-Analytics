@@ -38,6 +38,9 @@ MIN_TRACKED_GAMES = 100
 MIN_SHOWN_MINUTES = 5.0
 # a drift report older than this means the nightly pipeline missed a run
 DRIFT_REPORT_MAX_AGE = pd.Timedelta(hours=36)
+# snapshots run every 15 minutes, so an older price means the tracker missed runs
+PRICE_MAX_AGE = pd.Timedelta(hours=1)
+STALE_MARK = "⚠️"
 
 
 def note_name(date: str) -> str:
@@ -53,12 +56,13 @@ def slate_table(lines: pd.DataFrame, games: pd.DataFrame, date: str) -> pd.DataF
     exchanges are averaged; BID/ASK are the best quotes across them. PROB is
     the injury-adjusted model where the report covered the game, otherwise
     full strength; GAP is PROB minus the market (positive: model likes home).
+    PRICE_AT is when the price was taken (the older one if exchanges differ).
     Games without prices keep NaN price columns.
     """
     day = games[games["GAME_DATE"] == date][["GAME_ID", "TIP_UTC", "AWAY", "HOME", "HOME_WIN"]]
     if lines.empty:
         priced = pd.DataFrame(
-            columns=["GAME_ID", "OPEN", "PRICE", "BID", "ASK", "MODEL", "MODEL_INJ"]
+            columns=["GAME_ID", "OPEN", "PRICE", "PRICE_AT", "BID", "ASK", "MODEL", "MODEL_INJ"]
         )
     else:
         priced = (
@@ -66,6 +70,7 @@ def slate_table(lines: pd.DataFrame, games: pd.DataFrame, date: str) -> pd.DataF
             .agg(
                 OPEN=("OPEN_PRICE", "mean"),
                 PRICE=("CLOSE_PRICE", "mean"),
+                PRICE_AT=("CLOSE_AT", "min"),
                 BID=("HOME_BID", "max"),
                 ASK=("HOME_ASK", "min"),
                 MODEL=("CLOSE_MODEL", "mean"),
@@ -76,7 +81,16 @@ def slate_table(lines: pd.DataFrame, games: pd.DataFrame, date: str) -> pd.DataF
     table = day.merge(priced, on="GAME_ID", how="left").sort_values(["TIP_UTC", "HOME"])
     table["PROB"] = table["MODEL_INJ"].fillna(table["MODEL"])
     table["GAP"] = table["PROB"] - table["PRICE"]
+    table["PRICE_AT"] = pd.to_datetime(table["PRICE_AT"], utc=True)
     return table.reset_index(drop=True)
+
+
+def price_age(slate: pd.DataFrame, now: pd.Timestamp) -> pd.Series:
+    """How old each game's price was at tip-off, or at *now* if it hasn't tipped.
+
+    NaT for games without a price.
+    """
+    return slate["TIP_UTC"].clip(upper=now) - slate["PRICE_AT"]
 
 
 def parlay_legs(
@@ -94,6 +108,7 @@ def parlay_legs(
         won = game.HOME_WIN if home else 1 - game.HOME_WIN
         rows.append(
             {
+                "GAME_ID": game.GAME_ID,
                 "TEAM": game.HOME if home else game.AWAY,
                 "OPPONENT": game.AWAY if home else game.HOME,
                 "PROB": game.PROB if home else 1 - game.PROB,
@@ -102,7 +117,10 @@ def parlay_legs(
                 "WON": won,
             }
         )
-    legs = pd.DataFrame(rows, columns=["TEAM", "OPPONENT", "PROB", "PRICE", "EDGE", "WON"])
+    columns = ["GAME_ID", "TEAM", "OPPONENT", "PROB", "PRICE", "EDGE", "WON"]
+    legs = pd.DataFrame(rows, columns=columns)
+    # an empty frame has object columns, which nlargest rejects
+    legs = legs.astype({"EDGE": float})
     legs = legs[legs["EDGE"] >= min_gap].nlargest(n, "EDGE")
     legs["RATIO"] = legs["PROB"] / legs["PRICE"]
     return legs.reset_index(drop=True)
@@ -157,7 +175,28 @@ def _result(game: pd.Series) -> str:
     return f"{winner} won {'✅' if hit else '❌'}"
 
 
-def _slate_section(slate: pd.DataFrame) -> list[str]:
+def _price(value: float, stale: bool) -> str:
+    return f"{STALE_MARK} {_pct(value)}" if stale else _pct(value)
+
+
+def _stale_callout(slate: pd.DataFrame, ages: pd.Series) -> list[str]:
+    """Warning when some prices are older than PRICE_MAX_AGE (else nothing)."""
+    old = ages[ages > PRICE_MAX_AGE]
+    if old.empty:
+        return []
+    low, high = (f"{age.total_seconds() / 3600:.0f}" for age in (old.min(), old.max()))
+    hours = high if low == high else f"{low}–{high}"
+    unit = "hour" if hours == "1" else "hours"
+    return [
+        f"> [!warning] Old prices ({STALE_MARK})",
+        f"> {len(old)} of {len(slate)} games: last priced {hours} {unit} before tip-off (or before "
+        "this update, if not tipped yet), because the tracker missed later snapshots. These are "
+        "not closing lines, and the market may have moved since: don't rely on their gaps.",
+        "",
+    ]
+
+
+def _slate_section(slate: pd.DataFrame, stale_games: set[str]) -> list[str]:
     final = slate["HOME_WIN"].notna().any()
     header = "| Tip (ET) | Game | Open | Market | Model | Injury-adj. | Gap |"
     rule = "|---|---|---:|---:|---:|---:|---|"
@@ -168,7 +207,8 @@ def _slate_section(slate: pd.DataFrame) -> list[str]:
     for _, game in slate.iterrows():
         row = (
             f"| {_tip(game['TIP_UTC'])} | {game['AWAY']} @ **{game['HOME']}** "
-            f"| {_pct(game['OPEN'])} | {_pct(game['PRICE'])} | {_pct(game['MODEL'])} "
+            f"| {_pct(game['OPEN'])} | {_price(game['PRICE'], game['GAME_ID'] in stale_games)} "
+            f"| {_pct(game['MODEL'])} "
             f"| {_pct(game['MODEL_INJ'])} | {_gap(game)} |"
         )
         out.append(row + (f" {_result(game)} |" if final else ""))
@@ -198,7 +238,9 @@ def _injury_section(players: pd.DataFrame, teams: list[str]) -> list[str]:
     return out
 
 
-def _parlay_section(legs: pd.DataFrame, earned: bool, record: str) -> list[str]:
+def _parlay_section(
+    legs: pd.DataFrame, earned: bool, record: str, stale_games: set[str]
+) -> list[str]:
     out = []
     if earned:
         out += [
@@ -221,7 +263,8 @@ def _parlay_section(legs: pd.DataFrame, earned: bool, record: str) -> list[str]:
     for leg in legs.itertuples():
         won = "" if pd.isna(leg.WON) else ("✅" if leg.WON == 1 else "❌")
         out.append(
-            f"| {leg.TEAM} vs {leg.OPPONENT} | {_pct(leg.PROB)} | {_pct(leg.PRICE)} "
+            f"| {leg.TEAM} vs {leg.OPPONENT} | {_pct(leg.PROB)} "
+            f"| {_price(leg.PRICE, leg.GAME_ID in stale_games)} "
             f"| {leg.RATIO:.3f} | {won} |"
         )
     hit = float(np.prod(legs["PROB"]))
@@ -437,6 +480,8 @@ def render_note(
     final = bool(len(slate)) and slate["HOME_WIN"].notna().all()
     earned, record = track_record(scorecard)
     legs = parlay_legs(slate)
+    ages = price_age(slate, updated)
+    stale_games = set(slate.loc[ages > PRICE_MAX_AGE, "GAME_ID"])
     report_text = "none" if report_at is None else f"{report_at:%Y-%m-%d %H:%M} ET"
 
     frontmatter = "\n".join(
@@ -462,8 +507,13 @@ def render_note(
     if following:
         nav.append(f"[[{note_name(following)}]] →")
     stamp = updated.tz_convert(EASTERN).strftime("%Y-%m-%d %I:%M %p ET")
+    final_status = (
+        f"Final: results are in, but prices marked {STALE_MARK} are not closing lines."
+        if stale_games
+        else "Final: closing lines and results."
+    )
     status = (
-        "Final: closing lines and results."
+        final_status
         if final
         else "Lines so far; refreshed at 10:00 ET, 15:00 ET, and 45 minutes before the first tip."
     )
@@ -478,7 +528,8 @@ def render_note(
         "",
         "## Slate",
         "",
-        *_slate_section(slate),
+        *_stale_callout(slate, ages),
+        *_slate_section(slate, stale_games),
         "",
         "## Injuries",
         "",
@@ -507,7 +558,7 @@ def render_note(
         "",
         "## Parlay check",
         "",
-        *_parlay_section(legs, earned, record),
+        *_parlay_section(legs, earned, record, stale_games),
     ]
     return frontmatter, "\n".join(lines)
 
