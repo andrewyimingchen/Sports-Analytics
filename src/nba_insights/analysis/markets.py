@@ -138,7 +138,10 @@ def market_scorecard(
       not included, so this overstates real returns slightly.
     """
     scored = lines.merge(games[["GAME_ID", "TIP_UTC", "HOME_WIN"]], on="GAME_ID")
-    scored = scored[scored["TIP_UTC"] - scored["CLOSE_AT"] <= PRICE_MAX_AGE]
+    # the schedule's tip can move after a snapshot, so check both ends: a price
+    # from after the real tip-off is an in-game price
+    age = scored["TIP_UTC"] - scored["CLOSE_AT"]
+    scored = scored[(age > pd.Timedelta(0)) & (age <= PRICE_MAX_AGE)]
     close_model, open_model = f"CLOSE_{model}", f"OPEN_{model}"
     scored = scored.dropna(subset=["HOME_WIN", close_model, "CLOSE_PRICE"])
     rows = []

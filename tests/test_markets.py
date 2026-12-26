@@ -191,6 +191,14 @@ def test_market_scorecard_skips_games_last_priced_long_before_tip():
     assert market_scorecard(opening_closing(edge_of_limit), games).iloc[0]["GAMES"] == 1
 
 
+def test_market_scorecard_skips_prices_after_a_tip_moved_earlier():
+    # logged against a 02:00Z tip; the schedule now says 01:00Z
+    row = snapshot_row("2026-11-20T01:30Z", 0.90, 0.70, 0.89, 0.91)
+    lines = opening_closing(pd.DataFrame([{**row, "TIP_UTC": pd.Timestamp("2026-11-20T02:00Z")}]))
+    assert len(lines) == 1
+    assert market_scorecard(lines, schedule_games(make_schedule())).empty
+
+
 def test_game_lines_put_open_and_close_beside_the_model():
     snaps = pd.DataFrame(
         [
