@@ -21,6 +21,9 @@ jobs:
         run: uv run --frozen ruff check .
       - name: Type check
         run: uv run --frozen mypy
+      - name: Error-tracking privacy tests
+        # only this job installs sentry-sdk; the check matrix skips them
+        run: uv run --frozen pytest -q tests/test_ops.py
 
   check:
     name: check (Python ${{ matrix.python }})

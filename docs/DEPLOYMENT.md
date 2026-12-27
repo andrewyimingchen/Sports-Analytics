@@ -273,8 +273,10 @@ never contract data.
 **Error tracking (optional).** Set `SENTRY_DSN` and the API reports
 unexpected 500s (`internal_error`) to Sentry; the production image includes
 the `monitoring` extra (`uv sync --extra monitoring` elsewhere). Events carry
-no personal data: query strings, cookies, and `X-API-Key`/`Authorization`
-headers are stripped. Optional: `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`,
+no personal data: every Sentry data-collection category is off
+(`DATA_COLLECTION` in `observability.py`), so no headers, cookies, query
+strings, bodies, or stack-frame variables are sent. With tracing on, traces
+include the client's user agent. Optional: `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE`,
 `SENTRY_TRACES_SAMPLE_RATE` (default 0, errors only).
 
 **Uptime and freshness.** `/healthz` is liveness. `/readyz` adds model
