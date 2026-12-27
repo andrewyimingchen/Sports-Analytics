@@ -15,7 +15,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette.types import Scope
@@ -38,7 +38,6 @@ from nba_insights.api.routers import (
     teams,
 )
 from nba_insights.api.routers.system import STATIC_DIR, healthcheck, readiness
-from nba_insights.api.shared import drop_day_memos_after_pipeline
 from nba_insights.errors import (
     FAILURES,
     ArtifactUnavailableError,
@@ -76,7 +75,6 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(
-    dependencies=[Depends(drop_day_memos_after_pipeline)],
     lifespan=lifespan,
     title="POSSESSION LAB API",
     version="0.1.0",

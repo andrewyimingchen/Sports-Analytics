@@ -68,31 +68,39 @@ def test_a_failed_write_leaves_the_old_file_and_no_leftovers(tmp_path):
     assert os.listdir(tmp_path) == ["metrics.json"]
 
 
-def test_a_finished_pipeline_run_drops_the_days_results(tmp_path, monkeypatch):
+def test_a_pipeline_run_starts_a_new_generation_of_day_results(tmp_path, monkeypatch):
     log = tmp_path / "pipeline.jsonl"
     log.write_text("{}\n")
-    cleared = []
     monkeypatch.setattr(shared, "_RUN_LOG_PATH", log)
-    monkeypatch.setattr(shared, "_last_run", None)
-    monkeypatch.setattr(shared, "_DAY_MEMOS", [lambda: cleared.append(1)])
+    data, finish_run_during_compute = ["old"], [True]
+
+    @shared.day_memo(maxsize=4)
+    def forecast(day):
+        value = data[0]
+        if finish_run_during_compute:
+            finish_run_during_compute.clear()
+            data[0] = "new"
+            with log.open("a") as handle:
+                handle.write("{}\n")
+        return value
+
+    assert forecast("d") == "old"  # started before the run finished
+    assert forecast("d") == "new"  # and is not kept for after it
+    data[0] = "unread"
+    assert forecast("d") == "new"  # no newer run: reused
+
+
+def test_serving_an_older_model_is_disclosed(tmp_path, monkeypatch):
+    path = tmp_path / "win_curve.joblib"
+    curve = deps._trained(path, WinCurve.load)
+    monkeypatch.setattr(deps, "_win_curve", curve)
     client = TestClient(app)
-    client.get("/healthz")
-    before = len(cleared)
-    client.get("/healthz")
-    assert len(cleared) == before  # no new run: results are kept
-    with log.open("a") as handle:
-        handle.write("{}\n")
-    client.get("/healthz")
-    assert len(cleared) == before + 1
-
-
-def test_every_result_kept_for_a_day_is_dropped():
-    from nba_insights.api.routers import predictions
-
-    for memo in (
-        shared.snapshot_for_day,
-        predictions._season_forecast_table,
-        predictions._roster_forecast_inputs,
-        predictions._player_season_table,
-    ):
-        assert memo.cache_clear in shared._DAY_MEMOS
+    save_curve(path, 0.02)
+    curve.get()
+    assert client.get("/readyz").json()["models_behind"] == []
+    path.write_bytes(b"not a model")
+    assert client.get("/readyz").json()["models_behind"] == ["lineup"]
+    status = client.get("/methodology").json()["registry"]["lineup"]["status"]
+    assert status.startswith("previous model in use")
+    save_curve(path, 0.03)
+    assert client.get("/readyz").json()["models_behind"] == []

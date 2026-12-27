@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from functools import lru_cache
-from typing import Any
+from functools import lru_cache, wraps
+from typing import Any, ParamSpec, TypeVar
 
 import pandas as pd
 from fastapi import HTTPException
@@ -26,6 +26,32 @@ from nba_insights.ml.elo import current_elo
 from nba_insights.ml.features import matchup_features, prior_team_form, team_form_snapshot
 
 logger = logging.getLogger(__name__)
+
+P = ParamSpec("P")
+R = TypeVar("R")
+_RUN_LOG_PATH = DATA_DIR / "pipeline.jsonl"
+
+
+def day_memo(maxsize: int) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """``lru_cache`` for results that rest on the day's data.
+
+    The pipeline refreshes that data in the middle of a day, so its latest run
+    is part of the key. A result still being computed when a run finishes is
+    stored under the old run, never served as the new one's.
+    """
+
+    def decorate(compute: Callable[P, R]) -> Callable[P, R]:
+        @lru_cache(maxsize=maxsize)
+        def cached(run: object, *args: Any, **kwargs: Any) -> R:
+            return compute(*args, **kwargs)
+
+        @wraps(compute)
+        def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
+            return cached(file_signature(_RUN_LOG_PATH), *args, **kwargs)  # type: ignore[arg-type]
+
+        return wrapper
+
+    return decorate
 
 
 def today() -> str:
@@ -54,7 +80,7 @@ def team_tricodes(client: NBAClient, season: str | None = None) -> dict[int, str
     return codes
 
 
-@lru_cache(maxsize=2)
+@day_memo(maxsize=2)
 def snapshot_for_day(day: str, client: NBAClient) -> pd.DataFrame:
     """Team form snapshot with Elo, cached per calendar day.
 
@@ -81,27 +107,6 @@ def snapshot_for_day(day: str, client: NBAClient) -> pd.DataFrame:
         # matchup_features degrades to a neutral elo_diff
         logger.warning("Elo unavailable; predictions use a neutral elo_diff", exc_info=True)
     return snapshot
-
-
-# Results kept in memory for a calendar day. The pipeline refreshes the data they
-# rest on in the middle of that day, so they are dropped when a run finishes.
-_DAY_MEMOS: list[Callable[[], None]] = [snapshot_for_day.cache_clear]
-_RUN_LOG_PATH = DATA_DIR / "pipeline.jsonl"
-_last_run: tuple[int, int, int] | None = None
-
-
-def register_day_memo(clear: Callable[[], None]) -> None:
-    _DAY_MEMOS.append(clear)
-
-
-async def drop_day_memos_after_pipeline() -> None:
-    """App-wide dependency: forget the day's results once a new run is logged."""
-    global _last_run
-    run = file_signature(_RUN_LOG_PATH)
-    if run != _last_run:
-        _last_run = run
-        for clear in _DAY_MEMOS:
-            clear()
 
 
 class Degradations:

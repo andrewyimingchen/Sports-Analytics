@@ -67,6 +67,13 @@ class Reloading(Generic[T]):
         self._lock = threading.Lock()
         self._seen: tuple[int, int, int] | None = None
         self._value: T | None = None
+        self._behind = False
+
+    def behind(self) -> bool:
+        """Whether an older copy is serving because the current file won't load."""
+        if self._value is not None:
+            self.get()  # notice a file that changed since the last request
+        return self._behind
 
     def get(self) -> T:
         # signature first: a file replaced while loading is loaded again next time
@@ -81,10 +88,11 @@ class Reloading(Generic[T]):
                     raise
                 logger.warning("%s: reload failed, serving the previous copy", self._path.name)
                 self._seen = signature
+                self._behind = True
                 return self._value
             if self._value is not None:
                 logger.info("reloaded %s", self._path.name)
-            self._value, self._seen = value, signature
+            self._value, self._seen, self._behind = value, signature, False
             return value
 
 
@@ -117,6 +125,16 @@ def get_win_curve() -> WinCurve:
 OutcomeModel = Annotated[GameOutcomeModel, Depends(get_outcome_model)]
 PointsModel = Annotated[PlayerPointsModel, Depends(get_points_model)]
 LineupCurve = Annotated[WinCurve, Depends(get_win_curve)]
+
+
+def models_behind() -> list[str]:
+    """Models still serving an older copy because the latest one can't be loaded."""
+    loaded: dict[str, Reloading[Any]] = {
+        "outcome": _outcome_model,
+        "points": _points_model,
+        "lineup": _win_curve,
+    }
+    return [name for name, model in loaded.items() if model.behind()]
 
 
 def model_availability() -> dict[str, bool]:
@@ -161,7 +179,7 @@ def get_model_registry() -> dict[str, dict[str, Any]]:
     forecast_metrics = forecast.get("metrics", {})
     record = forecast_metrics.get("record", {})
     player_season = get_player_season_metrics()
-    return {
+    registry: dict[str, dict[str, Any]] = {
         "outcome": {
             "kind": "trained supervised model",
             "status": (
@@ -226,6 +244,13 @@ def get_model_registry() -> dict[str, dict[str, Any]]:
             ),
         },
     }
+    for name in models_behind():
+        entry = registry["player_points" if name == "points" else name]
+        entry["status"] = (
+            "previous model in use: the latest one could not be loaded; "
+            "the metrics shown may be the latest one's"
+        )
+    return registry
 
 
 def get_manifest_report() -> dict[str, Any]:

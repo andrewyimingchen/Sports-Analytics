@@ -244,9 +244,10 @@ It listens on `127.0.0.1:8000`. Override with `POSSESSION_LAB_API_HOST` /
 you update the runner and restart the service.
 
 The running API picks up new data by itself, with no restart: it reloads a
-model or metrics file when the file changes, and drops the day's in-memory
-forecasts when a pipeline run finishes. If a new model can't be loaded, it
-keeps serving the previous one and logs a warning. Older copies of
+model or metrics file when the file changes, and recomputes the day's
+in-memory forecasts after a pipeline run. If a new model can't be loaded, it
+keeps serving the previous one and says so: on the Methodology page, in
+`/readyz` (`models_behind`), and in `ops check`. Older copies of
 `possession-lab-pipeline.service` restart the API with `ExecStopPost`; that
 line is harmless and can be removed.
 

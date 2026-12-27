@@ -69,6 +69,9 @@ class Readiness(Schema):
     status: str
     pwa_shell: bool
     optional_models: ModelAvailability
+    models_behind: list[str] = Field(
+        description="Models serving an older copy because the latest file could not be loaded."
+    )
     failures: dict[str, int] = Field(
         description="Failures by reason code since this process started."
     )
