@@ -195,9 +195,32 @@ def test_game_missing_minutes_skips_games_with_pending_teams():
         ],
         ignore_index=True,
     )
-    players = pd.DataFrame({"TEAM": ["GSW"], "MISSING_MIN": [30.0]})
+    players = pd.DataFrame({"GAME_DATE": ["2026-11-19"], "TEAM": ["GSW"], "MISSING_MIN": [30.0]})
     missing = feed.game_missing_minutes(report, players)
     assert missing == {("2026-11-19", "GSW", "MEM"): (0.0, 30.0)}
+
+
+def test_game_missing_minutes_keeps_the_two_days_of_a_report_apart():
+    current, prior = make_games()
+    tonight = report_rows(("GSW", "Stephen Curry", "Out"))
+    tomorrow = tonight.assign(GAME_DATE="2026-11-20", AWAY="PHX", HOME="GSW")
+    only_tonight = feed.game_missing_minutes(tonight, injured_minutes(tonight, current, prior))
+    curry = only_tonight[("2026-11-19", "GSW", "MEM")][1]
+    assert curry > 0
+
+    # not reported for tomorrow yet: tonight's game is still covered
+    waiting = tomorrow.assign(PLAYER="", PLAYER_NAME="", STATUS="Not Yet Submitted")
+    report = pd.concat([tonight, waiting], ignore_index=True)
+    assert feed.game_missing_minutes(report, injured_minutes(report, current, prior)) == (
+        only_tonight
+    )
+
+    # listed on both days: each game counts him once
+    report = pd.concat([tonight, tomorrow], ignore_index=True)
+    assert feed.game_missing_minutes(report, injured_minutes(report, current, prior)) == {
+        ("2026-11-19", "GSW", "MEM"): (0.0, curry),
+        ("2026-11-20", "PHX", "GSW"): (curry, 0.0),
+    }
 
 
 class FakeClient:

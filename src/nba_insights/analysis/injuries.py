@@ -74,12 +74,22 @@ def injured_minutes(
 
     *player_games* is the current season's player game log, and
     *prior_player_games* last season's (name lookup and prior rates).
+    A report covers two days, so a player can be listed once per GAME_DATE.
     Players are matched by folded name; unmatched players (two-way
     call-ups, rookies without minutes) get EXP_MIN 0 and PLAYER_ID NaN.
     """
     weights = STATUS_WEIGHTS if weights is None else weights
     listed = report[report["PLAYER"].astype(bool)].copy()
-    columns = ["TEAM", "PLAYER_NAME", "STATUS", "REASON", "PLAYER_ID", "EXP_MIN", "WEIGHT"]
+    columns = [
+        "GAME_DATE",
+        "TEAM",
+        "PLAYER_NAME",
+        "STATUS",
+        "REASON",
+        "PLAYER_ID",
+        "EXP_MIN",
+        "WEIGHT",
+    ]
     if listed.empty:
         return pd.DataFrame(columns=[*columns, "MISSING_MIN"])
 
@@ -118,5 +128,8 @@ def injured_minutes(
 
 
 def team_missing_minutes(players: pd.DataFrame) -> pd.Series:
-    """Expected minutes out per team tricode, capped at the model's range."""
+    """Expected minutes out per team tricode, capped at the model's range.
+
+    Pass one GAME_DATE's players: a team listed on two days would count twice.
+    """
     return players.groupby("TEAM")["MISSING_MIN"].sum().clip(upper=MAX_MISSING_MIN)

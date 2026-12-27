@@ -119,21 +119,22 @@ def game_missing_minutes(
 
     Only games in the report with both teams submitted are included:
     a team whose report says NOT YET SUBMITTED has unknown availability,
-    which is not the same as nobody out.
+    which is not the same as nobody out. Each GAME_DATE is judged on its own:
+    a team that hasn't reported for tomorrow has still reported for tonight.
     """
     if report.empty:
         return {}
-    missing = team_missing_minutes(players)
-    pending = set(report.loc[report["STATUS"] == "Not Yet Submitted", "TEAM"])
-    games = report[["GAME_DATE", "AWAY", "HOME"]].drop_duplicates()
-    return {
-        (g.GAME_DATE, g.AWAY, g.HOME): (
-            float(missing.get(g.HOME, 0.0)),
-            float(missing.get(g.AWAY, 0.0)),
-        )
-        for g in games.itertuples()
-        if g.HOME not in pending and g.AWAY not in pending
-    }
+    covered = {}
+    for date, rows in report.groupby("GAME_DATE"):
+        missing = team_missing_minutes(players[players["GAME_DATE"] == date])
+        pending = set(rows.loc[rows["STATUS"] == "Not Yet Submitted", "TEAM"])
+        for g in rows[["AWAY", "HOME"]].drop_duplicates().itertuples():
+            if g.HOME not in pending and g.AWAY not in pending:
+                covered[(str(date), g.AWAY, g.HOME)] = (
+                    float(missing.get(g.HOME, 0.0)),
+                    float(missing.get(g.AWAY, 0.0)),
+                )
+    return covered
 
 
 def main() -> None:
@@ -152,14 +153,14 @@ def main() -> None:
     players = players_out(client, report)
     print(f"Report {report['REPORT_AT'].iloc[0]:%Y-%m-%d %I:%M %p} ET")
     shown = players[(players["WEIGHT"] > 0) & (players["EXP_MIN"] >= args.min_minutes)]
-    totals = team_missing_minutes(players)
-    for team, rows in shown.groupby("TEAM"):
-        print(f"\n{team}  expected minutes out: {totals.get(team, 0.0):.1f}")
+    for (date, team), rows in shown.groupby(["GAME_DATE", "TEAM"]):
+        totals = team_missing_minutes(players[players["GAME_DATE"] == date])
+        print(f"\n{date} {team}  expected minutes out: {totals.get(team, 0.0):.1f}")
         for row in rows.sort_values("EXP_MIN", ascending=False).itertuples():
             print(f"  {row.PLAYER_NAME:<24} {row.STATUS:<13} {row.EXP_MIN:5.1f}  {row.REASON}")
-    pending = report.loc[report["STATUS"] == "Not Yet Submitted", "TEAM"].tolist()
-    if pending:
-        print(f"\nnot yet submitted: {', '.join(pending)}")
+    waiting = report[report["STATUS"] == "Not Yet Submitted"]
+    for date, rows in waiting.groupby("GAME_DATE"):
+        print(f"\n{date} not yet submitted: {', '.join(rows['TEAM'])}")
 
 
 if __name__ == "__main__":
