@@ -158,6 +158,7 @@ def test_sentry_starts_with_data_collection_off(monkeypatch):
     fake = SimpleNamespace(init=lambda **kwargs: options.update(kwargs))
     monkeypatch.setitem(sys.modules, "sentry_sdk", fake)
     monkeypatch.setenv("SENTRY_DSN", "https://key@example.invalid/1")
+    monkeypatch.delenv("SENTRY_TRACES_SAMPLE_RATE", raising=False)
     monkeypatch.setattr(observability, "_enabled", False)
     assert observability.init_error_tracking() is True
     assert options["data_collection"] is observability.DATA_COLLECTION
@@ -178,6 +179,7 @@ def test_a_reported_error_carries_nothing_from_the_request(monkeypatch):
     real_init = sentry_sdk.init
     monkeypatch.setattr(sentry_sdk, "init", lambda **kw: real_init(**kw, transport=Capture))
     monkeypatch.setenv("SENTRY_DSN", "https://key@example.invalid/1")
+    monkeypatch.delenv("SENTRY_TRACES_SAMPLE_RATE", raising=False)
     monkeypatch.setattr(observability, "_enabled", False)
     marker = "-".join(["private", "value"])  # joined so source lines don't contain it
 
