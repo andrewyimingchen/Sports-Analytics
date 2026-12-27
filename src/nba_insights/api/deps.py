@@ -70,7 +70,7 @@ class Reloading(Generic[T]):
         self._behind = False
 
     def behind(self) -> bool:
-        """Whether an older copy is serving because the current file won't load."""
+        """Whether an older copy is serving because the current file is gone or bad."""
         if self._value is not None:
             self.get()  # notice a file that changed since the last request
         return self._behind
@@ -79,7 +79,10 @@ class Reloading(Generic[T]):
         # signature first: a file replaced while loading is loaded again next time
         signature = file_signature(self._path)
         with self._lock:
-            if self._value is not None and signature in (self._seen, None):
+            if self._value is not None and signature is None:
+                self._seen, self._behind = None, True  # reload when it returns
+                return self._value
+            if self._value is not None and signature == self._seen:
                 return self._value
             try:
                 value = self._load()
@@ -156,9 +159,11 @@ _player_season_metrics = _json_file(PLAYER_SEASON_METRICS_PATH)
 
 def _or_empty(metrics: Reloading[dict[str, Any]]) -> dict[str, Any]:
     try:
-        return metrics.get()
+        value = metrics.get()
     except (OSError, ValueError):  # not produced yet, or unreadable JSON
         return {}
+    # an older evaluation must not pass for the current model's
+    return {} if metrics.behind() else value
 
 
 def get_model_metrics() -> dict[str, Any]:

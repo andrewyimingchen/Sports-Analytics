@@ -194,7 +194,6 @@ def run_training(
     outcome = GameOutcomeModel(C=best_c).fit(train_matchups)
     outcome_metrics = outcome.evaluate(test_matchups)
     logger.info("game outcome (C=%.2f, holdout %s): %s", best_c, test_season, outcome_metrics)
-    outcome.save(OUTCOME_PATH)
 
     logger.info("building player-game frames…")
     train_players = build_player_frames(client, train_seasons)
@@ -202,13 +201,11 @@ def run_training(
     points = PlayerPointsModel().fit(train_players)
     points_metrics = points.evaluate(test_players)
     logger.info("player points (holdout %s): %s", test_season, points_metrics)
-    points.save(POINTS_PATH)
 
     curve = WinCurve().fit(
         pd.concat([client.team_games(s) for s in train_seasons], ignore_index=True)
     )
     logger.info("win curve slope: %.4f win%% per net point", curve.slope)
-    curve.save(WIN_CURVE_PATH)
 
     # single source of truth for every number the UI quotes
     trained_at = datetime.now(UTC).isoformat(timespec="seconds")
@@ -226,6 +223,11 @@ def run_training(
         .date()
         .isoformat(),
     }
+    # Saved together, only now that every model is trained: the running API
+    # reloads these files, and a failed run must not leave a mixed set.
+    outcome.save(OUTCOME_PATH)
+    points.save(POINTS_PATH)
+    curve.save(WIN_CURVE_PATH)
     with replacing(METRICS_PATH) as partial:
         partial.write_text(
             json.dumps(

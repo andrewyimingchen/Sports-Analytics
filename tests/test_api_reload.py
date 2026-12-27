@@ -42,9 +42,9 @@ def test_a_bad_or_missing_file_keeps_the_previous_model(tmp_path, caplog):
     assert curve.get() is good and curve.get() is good
     assert caplog.text.count("reload failed") == 1  # tried once, not per request
     path.unlink()
-    assert curve.get() is good
+    assert curve.get() is good and curve.behind()
     save_curve(path, 0.04)
-    assert curve.get().slope == 0.04
+    assert curve.get().slope == 0.04 and not curve.behind()
 
 
 def test_metrics_reload_and_default_to_empty(tmp_path):
@@ -56,6 +56,8 @@ def test_metrics_reload_and_default_to_empty(tmp_path):
     with replacing(path) as partial:
         partial.write_text(json.dumps({"n": 2}))
     assert deps._or_empty(metrics) == {"n": 2}
+    path.write_text("{half")  # an older evaluation is not shown as current
+    assert deps._or_empty(metrics) == {}
 
 
 def test_a_failed_write_leaves_the_old_file_and_no_leftovers(tmp_path):
@@ -104,3 +106,41 @@ def test_serving_an_older_model_is_disclosed(tmp_path, monkeypatch):
     assert status.startswith("previous model in use")
     save_curve(path, 0.03)
     assert client.get("/readyz").json()["models_behind"] == []
+
+
+def test_a_failed_retrain_changes_no_artifact(tmp_path, monkeypatch):
+    from nba_insights.ml import train
+
+    paths = {
+        name: tmp_path / name
+        for name in ("OUTCOME_PATH", "POINTS_PATH", "WIN_CURVE_PATH", "METRICS_PATH")
+    }
+    for name, path in paths.items():
+        path.write_text("old")
+        monkeypatch.setattr(train, name, path)
+
+    class Outcome:
+        def __init__(self, C):
+            pass
+
+        def fit(self, frame):
+            return self
+
+        def evaluate(self, frame):
+            return {}
+
+        def save(self, path):
+            path.write_text("new")
+
+    def fail(*args):
+        raise RuntimeError("player data unavailable")
+
+    monkeypatch.setattr(train, "holdout_season", lambda client, min_games: "2026-27")
+    monkeypatch.setattr(train, "build_elo", lambda *args: None)
+    monkeypatch.setattr(train, "build_matchups", lambda *args: None)
+    monkeypatch.setattr(train, "tune_outcome_c", lambda *args, **kwargs: 0.5)
+    monkeypatch.setattr(train, "GameOutcomeModel", Outcome)
+    monkeypatch.setattr(train, "build_player_frames", fail)
+    with pytest.raises(RuntimeError):
+        train.run_training(object())
+    assert {path.read_text() for path in paths.values()} == {"old"}
