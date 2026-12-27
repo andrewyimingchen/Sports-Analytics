@@ -29,6 +29,7 @@ import pandas as pd
 
 from nba_insights.analysis import PLAYER_FORECAST_VERSION
 from nba_insights.config import MANIFEST_PATH, MODELS_DIR
+from nba_insights.ml.artifacts import replacing
 from nba_insights.ml.features import OUTCOME_FEATURES, POINTS_FEATURES, STAT_LINE
 from nba_insights.ml.performance import MIN_FEATURES, rate_features
 from nba_insights.store import Cache
@@ -233,8 +234,8 @@ def record_run(
         "artifacts": artifact_records(RUN_ARTIFACTS[run], models_dir),
         "metrics": metrics,
     }
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
+    with replacing(path) as partial:
+        partial.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n")
     return manifest
 
 

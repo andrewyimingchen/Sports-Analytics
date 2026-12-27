@@ -19,6 +19,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from nba_insights.ml.artifacts import replacing
 from nba_insights.ml.features import _prepare
 
 
@@ -43,9 +44,8 @@ class WinCurve:
         return float(np.clip(0.5 + self.slope * net_per_game, 0.01, 0.99))
 
     def save(self, path: str | Path) -> None:
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump({"slope": self.slope}, path)
+        with replacing(path) as partial:
+            joblib.dump({"slope": self.slope}, partial)
 
     @classmethod
     def load(cls, path: str | Path) -> WinCurve:

@@ -8,9 +8,13 @@ loading model artifacts themselves.
 from __future__ import annotations
 
 import json
+import logging
+import threading
+from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import lru_cache
-from typing import Annotated, Any
+from pathlib import Path
+from typing import Annotated, Any, Generic, TypeVar
 
 from fastapi import Depends
 
@@ -24,10 +28,13 @@ from nba_insights.config import (
 from nba_insights.errors import ArtifactUnavailableError
 from nba_insights.ingest import NBAClient
 from nba_insights.ml import GameOutcomeModel, PlayerPointsModel, WinCurve
+from nba_insights.ml.artifacts import file_signature
 from nba_insights.ml.backtest import SEASON_FORECAST_METRICS_PATH
 from nba_insights.ml.manifest import MODEL_VERSIONS, load_manifest, verify_artifacts
 from nba_insights.ml.player_backtest import PLAYER_SEASON_METRICS_PATH
 from nba_insights.ml.train import METRICS_PATH, OUTCOME_PATH, POINTS_PATH, WIN_CURVE_PATH
+
+logger = logging.getLogger(__name__)
 
 _UNTRAINED = "models not trained: run `uv run python -m nba_insights.ml.train`"
 
@@ -43,30 +50,94 @@ def get_client() -> NBAClient:
 Client = Annotated[NBAClient, Depends(get_client)]
 
 
-@lru_cache(maxsize=1)
+T = TypeVar("T")
+
+
+class Reloading(Generic[T]):
+    """An artifact loaded once, then again whenever its file changes.
+
+    The nightly pipeline retrains while the API runs. If the new file is gone
+    or can't be loaded, the last good copy keeps serving; the bad file is
+    tried once, not on every request. *load* raises when nothing is there yet.
+    """
+
+    def __init__(self, load: Callable[[], T], path: Path) -> None:
+        self._load = load
+        self._path = path
+        self._lock = threading.Lock()
+        self._seen: tuple[int, int, int] | None = None
+        self._value: T | None = None
+        self._behind = False
+
+    def behind(self) -> bool:
+        """Whether an older copy is serving because the current file is gone or bad."""
+        if self._value is not None:
+            self.get()  # notice a file that changed since the last request
+        return self._behind
+
+    def get(self) -> T:
+        # signature first: a file replaced while loading is loaded again next time
+        signature = file_signature(self._path)
+        with self._lock:
+            if self._value is not None and signature is None:
+                self._seen, self._behind = None, True  # reload when it returns
+                return self._value
+            if self._value is not None and signature == self._seen:
+                return self._value
+            try:
+                value = self._load()
+            except Exception:
+                if self._value is None:
+                    raise
+                logger.warning("%s: reload failed, serving the previous copy", self._path.name)
+                self._seen = signature
+                self._behind = True
+                return self._value
+            if self._value is not None:
+                logger.info("reloaded %s", self._path.name)
+            self._value, self._seen, self._behind = value, signature, False
+            return value
+
+
+def _trained(path: Path, load: Callable[[Path], T]) -> Reloading[T]:
+    def read() -> T:
+        if not path.exists():
+            raise ArtifactUnavailableError(_UNTRAINED)
+        return load(path)
+
+    return Reloading(read, path)
+
+
+_outcome_model = _trained(OUTCOME_PATH, GameOutcomeModel.load)
+_points_model = _trained(POINTS_PATH, PlayerPointsModel.load)
+_win_curve = _trained(WIN_CURVE_PATH, WinCurve.load)
+
+
 def get_outcome_model() -> GameOutcomeModel:
-    if not OUTCOME_PATH.exists():
-        raise ArtifactUnavailableError(_UNTRAINED)
-    return GameOutcomeModel.load(OUTCOME_PATH)
+    return _outcome_model.get()
 
 
-@lru_cache(maxsize=1)
 def get_points_model() -> PlayerPointsModel:
-    if not POINTS_PATH.exists():
-        raise ArtifactUnavailableError(_UNTRAINED)
-    return PlayerPointsModel.load(POINTS_PATH)
+    return _points_model.get()
 
 
-@lru_cache(maxsize=1)
 def get_win_curve() -> WinCurve:
-    if not WIN_CURVE_PATH.exists():
-        raise ArtifactUnavailableError(_UNTRAINED)
-    return WinCurve.load(WIN_CURVE_PATH)
+    return _win_curve.get()
 
 
 OutcomeModel = Annotated[GameOutcomeModel, Depends(get_outcome_model)]
 PointsModel = Annotated[PlayerPointsModel, Depends(get_points_model)]
 LineupCurve = Annotated[WinCurve, Depends(get_win_curve)]
+
+
+def models_behind() -> list[str]:
+    """Models still serving an older copy because the latest one can't be loaded."""
+    loaded: dict[str, Reloading[Any]] = {
+        "outcome": _outcome_model,
+        "points": _points_model,
+        "lineup": _win_curve,
+    }
+    return [name for name, model in loaded.items() if model.behind()]
 
 
 def model_availability() -> dict[str, bool]:
@@ -77,28 +148,34 @@ def model_availability() -> dict[str, bool]:
     }
 
 
-@lru_cache(maxsize=1)
+def _json_file(path: Path) -> Reloading[dict[str, Any]]:
+    return Reloading(lambda: json.loads(path.read_text()), path)
+
+
+_model_metrics = _json_file(METRICS_PATH)
+_season_forecast_metrics = _json_file(SEASON_FORECAST_METRICS_PATH)
+_player_season_metrics = _json_file(PLAYER_SEASON_METRICS_PATH)
+
+
+def _or_empty(metrics: Reloading[dict[str, Any]]) -> dict[str, Any]:
+    try:
+        value = metrics.get()
+    except (OSError, ValueError):  # not produced yet, or unreadable JSON
+        return {}
+    # an older evaluation must not pass for the current model's
+    return {} if metrics.behind() else value
+
+
 def get_model_metrics() -> dict[str, Any]:
-    try:
-        return json.loads(METRICS_PATH.read_text())
-    except (OSError, ValueError):  # not produced yet, or unreadable JSON
-        return {}
+    return _or_empty(_model_metrics)
 
 
-@lru_cache(maxsize=1)
 def get_season_forecast_metrics() -> dict[str, Any]:
-    try:
-        return json.loads(SEASON_FORECAST_METRICS_PATH.read_text())
-    except (OSError, ValueError):  # not produced yet, or unreadable JSON
-        return {}
+    return _or_empty(_season_forecast_metrics)
 
 
-@lru_cache(maxsize=1)
 def get_player_season_metrics() -> dict[str, Any]:
-    try:
-        return json.loads(PLAYER_SEASON_METRICS_PATH.read_text())
-    except (OSError, ValueError):  # not produced yet, or unreadable JSON
-        return {}
+    return _or_empty(_player_season_metrics)
 
 
 def get_model_registry() -> dict[str, dict[str, Any]]:
@@ -107,7 +184,7 @@ def get_model_registry() -> dict[str, dict[str, Any]]:
     forecast_metrics = forecast.get("metrics", {})
     record = forecast_metrics.get("record", {})
     player_season = get_player_season_metrics()
-    return {
+    registry: dict[str, dict[str, Any]] = {
         "outcome": {
             "kind": "trained supervised model",
             "status": (
@@ -172,6 +249,13 @@ def get_model_registry() -> dict[str, dict[str, Any]]:
             ),
         },
     }
+    for name in models_behind():
+        entry = registry["player_points" if name == "points" else name]
+        entry["status"] = (
+            "previous model in use: the latest one could not be loaded; "
+            "the metrics shown may be the latest one's"
+        )
+    return registry
 
 
 def get_manifest_report() -> dict[str, Any]:

@@ -133,6 +133,8 @@ def check(
     body = ready.json()
     if body.get("status") != "ready":
         problems.append(f"readiness is {body.get('status')!r}")
+    if body.get("models_behind"):
+        problems.append(f"previous model still serving: {', '.join(body['models_behind'])}")
     freshness = body.get("data_freshness") or {}
     hours = freshness.get("hours_since_pipeline")
     if hours is None:

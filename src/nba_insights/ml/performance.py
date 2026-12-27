@@ -23,6 +23,7 @@ from sklearn.metrics import mean_absolute_error
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from nba_insights.ml.artifacts import replacing
 from nba_insights.ml.features import STAT_LINE, stat_baseline_col, stat_rate_col
 
 MIN_FEATURES = ["min_r5", "min_ewm", "rest_days", "home", "own_missing_min"]
@@ -171,16 +172,13 @@ class PlayerPointsModel:
         return out
 
     def save(self, path: str | Path) -> None:
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(
-            {
-                "minutes": self.minutes,
-                "rates": self.rates,
-                "resid_quantiles": self.resid_quantiles,
-            },
-            path,
-        )
+        blobs = {
+            "minutes": self.minutes,
+            "rates": self.rates,
+            "resid_quantiles": self.resid_quantiles,
+        }
+        with replacing(path) as partial:
+            joblib.dump(blobs, partial)
 
     @classmethod
     def load(cls, path: str | Path) -> PlayerPointsModel:

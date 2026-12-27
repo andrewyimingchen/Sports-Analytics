@@ -243,11 +243,13 @@ It listens on `127.0.0.1:8000`. Override with `POSSESSION_LAB_API_HOST` /
 `systemctl --user restart possession-lab-api`. Code changes reach it when
 you update the runner and restart the service.
 
-The API loads models and metrics once per process, so the pipeline service
-restarts it after every run (`ExecStopPost=... try-restart`, a no-op when
-the API service isn't running). Reinstall `possession-lab-pipeline.service`
-after adding the API service to pick that up. After a manual retrain, run
-`systemctl --user restart possession-lab-api` yourself.
+The running API picks up new data by itself, with no restart: it reloads a
+model or metrics file when the file changes, and recomputes the day's
+in-memory forecasts after a pipeline run. If a new model can't be loaded, it
+keeps serving the previous one and says so: on the Methodology page, in
+`/readyz` (`models_behind`), and in `ops check`. Older copies of
+`possession-lab-pipeline.service` restart the API with `ExecStopPost`; that
+line is harmless and can be removed.
 
 **Phone access.** To open the PWA from a phone, either set
 `POSSESSION_LAB_API_HOST=0.0.0.0` so it listens on your home network (under
