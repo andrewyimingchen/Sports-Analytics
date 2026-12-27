@@ -28,6 +28,7 @@ import pandas as pd
 from nba_insights.config import MODELS_DIR, current_season, previous_season
 from nba_insights.ingest import NBAClient, serving_client
 from nba_insights.ml import GameOutcomeModel, PlayerPointsModel, WinCurve
+from nba_insights.ml.artifacts import replacing
 from nba_insights.ml.elo import elo_ratings
 from nba_insights.ml.features import (
     game_matchup_frame,
@@ -225,18 +226,19 @@ def run_training(
         .date()
         .isoformat(),
     }
-    METRICS_PATH.write_text(
-        json.dumps(
-            {
-                "trained_at": trained_at,
-                "train_seasons": train_seasons,
-                "dev_season": train_seasons[-1],
-                "holdout_season": test_season,
-                **metrics,
-            },
-            indent=2,
+    with replacing(METRICS_PATH) as partial:
+        partial.write_text(
+            json.dumps(
+                {
+                    "trained_at": trained_at,
+                    "train_seasons": train_seasons,
+                    "dev_season": train_seasons[-1],
+                    "holdout_season": test_season,
+                    **metrics,
+                },
+                indent=2,
+            )
         )
-    )
     record_run(
         "train",
         configuration={

@@ -43,6 +43,7 @@ from nba_insights.api.shared import (
     find_player,
     finite_records,
     prediction_context,
+    register_day_memo,
     snapshot_for_day,
     team_tricodes,
     today,
@@ -390,6 +391,10 @@ def _player_season_table(selected: str, basis: str, day: str, client: NBAClient)
     return project_player_seasons(
         league_with_ratings(client, basis), roster.players, team_forecast=team_forecast
     )
+
+
+for _memo in (_season_forecast_table, _roster_forecast_inputs, _player_season_table):
+    register_day_memo(_memo.cache_clear)
 
 
 @router.get(

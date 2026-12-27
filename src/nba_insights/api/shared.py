@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from functools import lru_cache
 from typing import Any
@@ -12,6 +12,7 @@ import pandas as pd
 from fastapi import HTTPException
 
 from nba_insights.config import (
+    DATA_DIR,
     current_season,
     past_seasons,
     prediction_seasons,
@@ -20,6 +21,7 @@ from nba_insights.config import (
 from nba_insights.errors import EXPECTED_ERRORS, FAILURES, reason_for
 from nba_insights.ingest import NBAClient
 from nba_insights.ml import GameOutcomeModel
+from nba_insights.ml.artifacts import file_signature
 from nba_insights.ml.elo import current_elo
 from nba_insights.ml.features import matchup_features, prior_team_form, team_form_snapshot
 
@@ -79,6 +81,27 @@ def snapshot_for_day(day: str, client: NBAClient) -> pd.DataFrame:
         # matchup_features degrades to a neutral elo_diff
         logger.warning("Elo unavailable; predictions use a neutral elo_diff", exc_info=True)
     return snapshot
+
+
+# Results kept in memory for a calendar day. The pipeline refreshes the data they
+# rest on in the middle of that day, so they are dropped when a run finishes.
+_DAY_MEMOS: list[Callable[[], None]] = [snapshot_for_day.cache_clear]
+_RUN_LOG_PATH = DATA_DIR / "pipeline.jsonl"
+_last_run: tuple[int, int, int] | None = None
+
+
+def register_day_memo(clear: Callable[[], None]) -> None:
+    _DAY_MEMOS.append(clear)
+
+
+async def drop_day_memos_after_pipeline() -> None:
+    """App-wide dependency: forget the day's results once a new run is logged."""
+    global _last_run
+    run = file_signature(_RUN_LOG_PATH)
+    if run != _last_run:
+        _last_run = run
+        for clear in _DAY_MEMOS:
+            clear()
 
 
 class Degradations:
