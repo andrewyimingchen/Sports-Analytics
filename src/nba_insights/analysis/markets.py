@@ -37,6 +37,10 @@ SNAPSHOT_COLUMNS = [
     "MODEL_HOME_PROB_INJ",
 ]
 
+# snapshots run every 15 minutes, so a price older than this at tip-off means
+# the tracker missed runs: it is not a closing line
+PRICE_MAX_AGE = pd.Timedelta(hours=1)
+
 MODELS = {"MODEL": "MODEL_HOME_PROB", "MODEL_INJ": "MODEL_HOME_PROB_INJ"}
 
 
@@ -117,7 +121,9 @@ def market_scorecard(
     """Score a model column against each exchange's closing price.
 
     *model* is "MODEL" (full strength) or "MODEL_INJ" (injury-adjusted).
-    One row per SOURCE over its finished games with that probability:
+    One row per SOURCE over its finished games with that probability and a
+    real closing price (taken within :data:`PRICE_MAX_AGE` of tip-off; host
+    outages leave older ones, which would flatter or punish the market):
 
     - GAMES, and log loss / Brier for the model (CLOSE_<model>) and the
       market (CLOSE_PRICE). Lower is better; the model beating the
@@ -131,7 +137,11 @@ def market_scorecard(
       closing ask (home: HOME_ASK; away: 1 - HOME_BID). Exchange fees are
       not included, so this overstates real returns slightly.
     """
-    scored = lines.merge(games[["GAME_ID", "HOME_WIN"]], on="GAME_ID")
+    scored = lines.merge(games[["GAME_ID", "TIP_UTC", "HOME_WIN"]], on="GAME_ID")
+    # the schedule's tip can move after a snapshot, so check both ends: a price
+    # from after the real tip-off is an in-game price
+    age = scored["TIP_UTC"] - scored["CLOSE_AT"]
+    scored = scored[(age > pd.Timedelta(0)) & (age <= PRICE_MAX_AGE)]
     close_model, open_model = f"CLOSE_{model}", f"OPEN_{model}"
     scored = scored.dropna(subset=["HOME_WIN", close_model, "CLOSE_PRICE"])
     rows = []
