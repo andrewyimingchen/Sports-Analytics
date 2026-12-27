@@ -41,6 +41,7 @@ def lines_frame() -> pd.DataFrame:
             "GAME_ID": ["1", "1", "2"],
             "OPEN_PRICE": [0.35, 0.35, 0.65],
             "CLOSE_PRICE": [0.30, 0.31, 0.70],
+            "CLOSE_AT": pd.to_datetime(["2026-11-20T22:00Z"] * 3, utc=True),
             "HOME_BID": [0.29, 0.30, 0.69],
             "HOME_ASK": [0.31, 0.32, 0.71],
             "CLOSE_MODEL": [0.35, 0.35, 0.66],
@@ -116,6 +117,62 @@ def render(
         gaps=gaps,
         scorers=scorers,
     )
+
+
+def render_at(updated: str, close_at: list[str], home_win=(float("nan"), float("nan"))) -> str:
+    lines = lines_frame().assign(CLOSE_AT=pd.to_datetime(close_at, utc=True))
+    _, block = render_note(
+        "2026-11-20",
+        slate_table(lines, games_frame(home_win), "2026-11-20"),
+        players=pd.DataFrame(),
+        report_at=None,
+        scorecard=pd.DataFrame(),
+        updated=pd.Timestamp(updated),
+    )
+    return block
+
+
+def test_final_note_flags_prices_taken_long_before_tip():
+    # BKN tips 00:30Z and one exchange stopped a day early; ATL was priced to the end
+    block = render_at(
+        "2026-11-21T14:00Z",
+        ["2026-11-21T00:15Z", "2026-11-20T00:30Z", "2026-11-20T23:45Z"],
+        (1.0, 1.0),
+    )
+    assert "[!warning] Old prices" in block
+    assert "1 of 2 games: the oldest price used is from 24 hours before tip-off" in block
+    assert "Final: closing lines" not in block
+    assert "| .350 | ⚠️ .305 |" in block  # slate row
+    assert "| BKN vs ORL | .385 | ⚠️ .305 |" in block  # parlay leg
+    assert "| .650 | .700 |" in block and "| CHA vs ATL | .340 | .300 |" in block
+
+
+def test_final_note_with_prices_up_to_tip_has_no_flag():
+    block = render_at("2026-11-21T14:00Z", ["2026-11-20T23:45Z"] * 3, (1.0, 1.0))
+    assert "⚠️" not in block
+    assert "Final: closing lines and results." in block
+
+
+def test_pending_note_measures_price_age_from_the_update():
+    # hours before tip-off, but only minutes old when the note was written
+    assert "⚠️" not in render_at("2026-11-20T15:01Z", ["2026-11-20T15:00Z"] * 3)
+    assert "2 of 2 games: the oldest price used is from 3 hours" in render_at(
+        "2026-11-20T15:00Z", ["2026-11-20T12:00Z"] * 3
+    )
+
+
+def test_unpriced_games_are_not_flagged_as_old():
+    slate = slate_table(lines_frame().iloc[0:0], games_frame((1.0, 1.0)), "2026-11-20")
+    _, block = render_note(
+        "2026-11-20",
+        slate,
+        players=pd.DataFrame(),
+        report_at=None,
+        scorecard=pd.DataFrame(),
+        updated=pd.Timestamp("2026-11-21T14:00Z"),
+    )
+    assert "⚠️" not in block
+    assert "Final: results only; no prices were logged." in block
 
 
 WINS_DAY = {
