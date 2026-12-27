@@ -7,6 +7,7 @@ import pytest
 
 from nba_insights import injuries as feed
 from nba_insights.analysis.injuries import (
+    covered_games,
     injured_minutes,
     injury_check_due,
     injury_checkpoints,
@@ -329,3 +330,42 @@ def test_update_injuries_only_touches_the_network_at_checkpoints(tmp_path):
     times["now"] = utc("15:02")
     feed.update_injuries(client, now=times["now"], first_tip=FIRST_TIP)
     assert client.index_calls == 2
+
+
+def slate_of(*games: tuple[str, str, str]) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {"GAME_DATE": "2026-11-19", "TIP_UTC": utc(tip), "AWAY": away, "HOME": home}
+            for away, home, tip in games
+        ]
+    )
+
+
+def test_a_later_game_is_checked_again_only_while_uncovered(tmp_path):
+    # early first tip: the regular checks end at 15:00, before PHX reports
+    slate = slate_of(("GSW", "MEM", "13:00"), ("PHX", "UTA", "20:00"), ("LAL", "DEN", "22:00"))
+    lakers = report_rows(("LAL", "", "Available")).assign(AWAY="LAL", HOME="DEN")
+    pending = report_rows(("PHX", "", "Not Yet Submitted")).assign(AWAY="PHX", HOME="UTA")
+    early = pd.concat([report_rows(("GSW", "Stephen Curry", "Out")), lakers, pending])
+    assert covered_games(early) == {("2026-11-19", "GSW", "MEM"), ("2026-11-19", "LAL", "DEN")}
+
+    times = {"now": utc("15:02")}
+    cache = Cache(tmp_path / "cache.sqlite3", now=lambda: times["now"].to_pydatetime())
+    links = pd.DataFrame({"URL": ["a.pdf"], "REPORT_AT": [pd.Timestamp("2026-11-19 15:00")]})
+    client = FakeClient(cache, links)
+    client.injury_report = lambda url: early if url == "a.pdf" else early.assign(STATUS="Out")
+
+    def check(et):
+        times["now"] = utc(et)
+        feed.update_injuries(client, now=times["now"], first_tip=utc("13:00"), slate=slate)
+        return client.index_calls
+
+    assert check("15:02") == 1
+    assert check("19:00") == 1  # not yet 45 minutes before the uncovered game
+    client.links = pd.concat(
+        [links, pd.DataFrame({"URL": ["b.pdf"], "REPORT_AT": [pd.Timestamp("2026-11-19 19:15")]})],
+        ignore_index=True,
+    )
+    assert check("19:16") == 2  # PHX has reported now
+    assert check("19:31") == 2
+    assert check("21:20") == 2  # 22:00 game was covered all along: no extra request

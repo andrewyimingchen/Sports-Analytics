@@ -42,6 +42,11 @@ DRIFT_REPORT_MAX_AGE = pd.Timedelta(hours=36)
 STALE_MARK = "⚠️"
 
 
+def report_label(report_at: pd.Timestamp | None) -> str:
+    """How a note names the injury report it shows (naive ET), or ``none``."""
+    return "none" if report_at is None else f"{report_at:%Y-%m-%d %H:%M} ET"
+
+
 def note_name(date: str) -> str:
     """Note title (and file stem) for a game day, e.g. ``2026-11-20 NBA Slate``."""
     return f"{date} NBA Slate"
@@ -481,7 +486,7 @@ def render_note(
     legs = parlay_legs(slate)
     ages = price_age(slate, updated)
     stale_games = set(slate.loc[ages > PRICE_MAX_AGE, "GAME_ID"])
-    report_text = "none" if report_at is None else f"{report_at:%Y-%m-%d %H:%M} ET"
+    report_text = report_label(report_at)
 
     frontmatter = "\n".join(
         [
@@ -517,7 +522,8 @@ def render_note(
     status = (
         final_status
         if final
-        else "Lines so far; refreshed at 10:00 ET, 15:00 ET, and 45 minutes before the first tip."
+        else "Lines so far; refreshed at 10:00 ET, 15:00 ET, 45 minutes before the first tip, and "
+        "when a later injury report arrives."
     )
     lines = [
         f"# {date} NBA slate",
