@@ -331,6 +331,15 @@ def test_notes_due_follows_checkpoints_and_finalizes_previous_day(tmp_path):
     # 10:00 ET checkpoint passed since the last write
     assert tracker.notes_due(tmp_path, games, pd.Timestamp("2026-11-21T15:05Z")) == ["2026-11-21"]
 
+    # a report logged after the last checkpoint
+    evening, report = pd.Timestamp("2026-11-22T00:20Z"), pd.Timestamp("2026-11-21 19:15")
+    shown = {"updated": "2026-11-22T00:00:00+00:00", "injury_report": '"2026-11-21 14:45 ET"'}
+    write(tmp_path, "2026-11-21", **shown)
+    assert tracker.notes_due(tmp_path, games, evening, report) == ["2026-11-21"]
+    write(tmp_path, "2026-11-21", **{**shown, "injury_report": '"2026-11-21 19:15 ET"'})
+    assert tracker.notes_due(tmp_path, games, evening, report) == []
+    write(tmp_path, "2026-11-21", updated="2026-11-21T14:00:00+00:00")
+
     final = games_frame((1.0, 0.0))
     assert tracker.notes_due(tmp_path, final, morning) == ["2026-11-20"]
     write(tmp_path, "2026-11-20", final="true")

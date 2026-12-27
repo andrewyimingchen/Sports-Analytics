@@ -186,7 +186,8 @@ uv run python -m nba_insights.markets report     # once games have finished
 On game days the snapshot also checks the official NBA injury report three
 times -- 10:00 ET, 15:00 ET, and 45 minutes before the first tip-off -- and
 logs any new report (one PDF each, cached forever) under
-`injuries/log/<season>`: about six requests a day. Other snapshots reuse the
+`injuries/log/<season>`: about six requests a day. While a later game's teams
+haven't reported, it checks again 45 minutes before that game too. Other snapshots reuse the
 latest logged report for the injury-adjusted model column. Scraped under the
 CLAUDE.md guardrails: personal use only.
 
@@ -214,7 +215,7 @@ uv run python -m nba_insights.markets note --vault "<vault>" --date 2026-11-20  
 ```
 
 Today's note is rewritten only when an injury-report checkpoint has passed
-since its last write (three times a game day); once the nightly schedule
+since its last write (three times a game day) or a newer report was logged; once the nightly schedule
 refresh has the previous game day's results, that note is rewritten once more
 with closing lines and results and marked `final: true`. Rewrites replace
 only the frontmatter and the block between the `%% possession-lab:start %%`
