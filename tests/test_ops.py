@@ -4,10 +4,15 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pandas as pd
 import pytest
+from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from fastapi.testclient import TestClient
 
 from nba_insights import observability, ops
 from nba_insights.store import Cache
@@ -137,6 +142,71 @@ def test_error_events_are_scrubbed_of_secrets_and_queries():
     }
     scrubbed = observability.scrub_event(event)["request"]
     assert scrubbed == {"url": "https://lab.example.com/compare", "headers": {"Accept": "json"}}
+
+
+def test_every_sentry_data_category_is_configured():
+    types = pytest.importorskip("sentry_sdk.data_collection")
+    resolved = types._resolve_data_collection({"data_collection": {}})
+    # a category missing here would silently default to on
+    assert set(observability.DATA_COLLECTION) == set(resolved)
+    ours = types._resolve_data_collection({"data_collection": observability.DATA_COLLECTION})
+    assert ours == {**observability.DATA_COLLECTION, "http_bodies": []}
+
+
+def test_sentry_starts_with_data_collection_off(monkeypatch):
+    options = {}
+    fake = SimpleNamespace(init=lambda **kwargs: options.update(kwargs))
+    monkeypatch.setitem(sys.modules, "sentry_sdk", fake)
+    monkeypatch.setenv("SENTRY_DSN", "https://key@example.invalid/1")
+    monkeypatch.delenv("SENTRY_TRACES_SAMPLE_RATE", raising=False)
+    monkeypatch.setattr(observability, "_enabled", False)
+    assert observability.init_error_tracking() is True
+    assert options["data_collection"] is observability.DATA_COLLECTION
+    assert options["before_send"] is observability.scrub_event
+    assert options["traces_sample_rate"] == 0
+
+
+def test_a_reported_error_carries_nothing_from_the_request(monkeypatch):
+    sentry_sdk = pytest.importorskip("sentry_sdk")
+    from sentry_sdk.transport import Transport
+
+    sent = []
+
+    class Capture(Transport):
+        def capture_envelope(self, envelope):
+            sent.append(envelope.serialize().decode())
+
+    real_init = sentry_sdk.init
+    monkeypatch.setattr(sentry_sdk, "init", lambda **kw: real_init(**kw, transport=Capture))
+    monkeypatch.setenv("SENTRY_DSN", "https://key@example.invalid/1")
+    monkeypatch.delenv("SENTRY_TRACES_SAMPLE_RATE", raising=False)
+    monkeypatch.setattr(observability, "_enabled", False)
+    marker = "-".join(["private", "value"])  # joined so source lines don't contain it
+
+    with sentry_sdk.isolation_scope():
+        try:
+            observability.init_error_tracking()
+            app = FastAPI()
+
+            @app.exception_handler(Exception)
+            async def report(request, error):
+                observability.capture_exception(error)
+                return JSONResponse({}, status_code=500)
+
+            @app.post("/boom")
+            def boom(q: str, body: dict):
+                raise RuntimeError("boom")
+
+            TestClient(app, raise_server_exceptions=False).post(
+                f"/boom?q={marker}",
+                json={"b": marker},
+                headers={"X-API-Key": marker, "Cookie": f"s={marker}", "User-Agent": marker},
+            )
+        finally:
+            sentry_sdk.get_client().close()
+            sentry_sdk.get_global_scope().set_client(None)
+    assert any("RuntimeError" in payload for payload in sent)
+    assert not any(marker in payload for payload in sent)
 
 
 def test_error_tracking_is_off_without_a_dsn(monkeypatch):
