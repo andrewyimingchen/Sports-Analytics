@@ -186,7 +186,8 @@ uv run python -m nba_insights.markets report     # once games have finished
 On game days the snapshot also checks the official NBA injury report three
 times -- 10:00 ET, 15:00 ET, and 45 minutes before the first tip-off -- and
 logs any new report (one PDF each, cached forever) under
-`injuries/log/<season>`: about six requests a day. Other snapshots reuse the
+`injuries/log/<season>`: about six requests a day. While a later game's teams
+haven't reported, it checks again 45 minutes before that game too. Other snapshots reuse the
 latest logged report for the injury-adjusted model column. Scraped under the
 CLAUDE.md guardrails: personal use only.
 
@@ -214,7 +215,7 @@ uv run python -m nba_insights.markets note --vault "<vault>" --date 2026-11-20  
 ```
 
 Today's note is rewritten only when an injury-report checkpoint has passed
-since its last write (three times a game day); once the nightly schedule
+since its last write (three times a game day) or a newer report was logged; once the nightly schedule
 refresh has the previous game day's results, that note is rewritten once more
 with closing lines and results and marked `final: true`. Rewrites replace
 only the frontmatter and the block between the `%% possession-lab:start %%`
@@ -243,11 +244,13 @@ It listens on `127.0.0.1:8000`. Override with `POSSESSION_LAB_API_HOST` /
 `systemctl --user restart possession-lab-api`. Code changes reach it when
 you update the runner and restart the service.
 
-The API loads models and metrics once per process, so the pipeline service
-restarts it after every run (`ExecStopPost=... try-restart`, a no-op when
-the API service isn't running). Reinstall `possession-lab-pipeline.service`
-after adding the API service to pick that up. After a manual retrain, run
-`systemctl --user restart possession-lab-api` yourself.
+The running API picks up new data by itself, with no restart: it reloads a
+model or metrics file when the file changes, and recomputes the day's
+in-memory forecasts after a pipeline run. If a new model can't be loaded, it
+keeps serving the previous one and says so: on the Methodology page, in
+`/readyz` (`models_behind`), and in `ops check`. Older copies of
+`possession-lab-pipeline.service` restart the API with `ExecStopPost`; that
+line is harmless and can be removed.
 
 **Phone access.** To open the PWA from a phone, either set
 `POSSESSION_LAB_API_HOST=0.0.0.0` so it listens on your home network (under

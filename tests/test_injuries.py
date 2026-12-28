@@ -7,6 +7,7 @@ import pytest
 
 from nba_insights import injuries as feed
 from nba_insights.analysis.injuries import (
+    covered_games,
     injured_minutes,
     injury_check_due,
     injury_checkpoints,
@@ -195,9 +196,32 @@ def test_game_missing_minutes_skips_games_with_pending_teams():
         ],
         ignore_index=True,
     )
-    players = pd.DataFrame({"TEAM": ["GSW"], "MISSING_MIN": [30.0]})
+    players = pd.DataFrame({"GAME_DATE": ["2026-11-19"], "TEAM": ["GSW"], "MISSING_MIN": [30.0]})
     missing = feed.game_missing_minutes(report, players)
     assert missing == {("2026-11-19", "GSW", "MEM"): (0.0, 30.0)}
+
+
+def test_game_missing_minutes_keeps_the_two_days_of_a_report_apart():
+    current, prior = make_games()
+    tonight = report_rows(("GSW", "Stephen Curry", "Out"))
+    tomorrow = tonight.assign(GAME_DATE="2026-11-20", AWAY="PHX", HOME="GSW")
+    only_tonight = feed.game_missing_minutes(tonight, injured_minutes(tonight, current, prior))
+    curry = only_tonight[("2026-11-19", "GSW", "MEM")][1]
+    assert curry > 0
+
+    # not reported for tomorrow yet: tonight's game is still covered
+    waiting = tomorrow.assign(PLAYER="", PLAYER_NAME="", STATUS="Not Yet Submitted")
+    report = pd.concat([tonight, waiting], ignore_index=True)
+    assert feed.game_missing_minutes(report, injured_minutes(report, current, prior)) == (
+        only_tonight
+    )
+
+    # listed on both days: each game counts him once
+    report = pd.concat([tonight, tomorrow], ignore_index=True)
+    assert feed.game_missing_minutes(report, injured_minutes(report, current, prior)) == {
+        ("2026-11-19", "GSW", "MEM"): (0.0, curry),
+        ("2026-11-20", "PHX", "GSW"): (curry, 0.0),
+    }
 
 
 class FakeClient:
@@ -306,3 +330,42 @@ def test_update_injuries_only_touches_the_network_at_checkpoints(tmp_path):
     times["now"] = utc("15:02")
     feed.update_injuries(client, now=times["now"], first_tip=FIRST_TIP)
     assert client.index_calls == 2
+
+
+def slate_of(*games: tuple[str, str, str]) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            {"GAME_DATE": "2026-11-19", "TIP_UTC": utc(tip), "AWAY": away, "HOME": home}
+            for away, home, tip in games
+        ]
+    )
+
+
+def test_a_later_game_is_checked_again_only_while_uncovered(tmp_path):
+    # early first tip: the regular checks end at 15:00, before PHX reports
+    slate = slate_of(("GSW", "MEM", "13:00"), ("PHX", "UTA", "20:00"), ("LAL", "DEN", "22:00"))
+    lakers = report_rows(("LAL", "", "Available")).assign(AWAY="LAL", HOME="DEN")
+    pending = report_rows(("PHX", "", "Not Yet Submitted")).assign(AWAY="PHX", HOME="UTA")
+    early = pd.concat([report_rows(("GSW", "Stephen Curry", "Out")), lakers, pending])
+    assert covered_games(early) == {("2026-11-19", "GSW", "MEM"), ("2026-11-19", "LAL", "DEN")}
+
+    times = {"now": utc("15:02")}
+    cache = Cache(tmp_path / "cache.sqlite3", now=lambda: times["now"].to_pydatetime())
+    links = pd.DataFrame({"URL": ["a.pdf"], "REPORT_AT": [pd.Timestamp("2026-11-19 15:00")]})
+    client = FakeClient(cache, links)
+    client.injury_report = lambda url: early if url == "a.pdf" else early.assign(STATUS="Out")
+
+    def check(et):
+        times["now"] = utc(et)
+        feed.update_injuries(client, now=times["now"], first_tip=utc("13:00"), slate=slate)
+        return client.index_calls
+
+    assert check("15:02") == 1
+    assert check("19:00") == 1  # not yet 45 minutes before the uncovered game
+    client.links = pd.concat(
+        [links, pd.DataFrame({"URL": ["b.pdf"], "REPORT_AT": [pd.Timestamp("2026-11-19 19:15")]})],
+        ignore_index=True,
+    )
+    assert check("19:16") == 2  # PHX has reported now
+    assert check("19:31") == 2
+    assert check("21:20") == 2  # 22:00 game was covered all along: no extra request

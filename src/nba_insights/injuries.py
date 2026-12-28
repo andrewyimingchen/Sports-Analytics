@@ -9,8 +9,9 @@ appends its rows to the season's injury log in the cache database
 
 The market tracker calls :func:`update_injuries` on every snapshot, but it
 only checks the index three times on game days: 10:00 ET, 15:00 ET, and 45
-minutes before the first tip-off (about six requests a day). Between
-checks, snapshots reuse the latest logged report. Running this CLI always
+minutes before the first tip-off (about six requests a day). A later game that
+the latest report doesn't cover yet adds a check 45 minutes before its own
+tip-off. Between checks, snapshots reuse the latest logged report. Running this CLI always
 checks (reusing an index fetched in the last 30 minutes).
 
 Scraped under the CLAUDE.md guardrails (owner decision 2026-11-19): personal
@@ -26,6 +27,7 @@ from datetime import timedelta
 import pandas as pd
 
 from nba_insights.analysis.injuries import (
+    covered_games,
     injured_minutes,
     injury_check_due,
     latest_report,
@@ -65,12 +67,14 @@ def update_injuries(
     force: bool = False,
     now: pd.Timestamp | None = None,
     first_tip: pd.Timestamp | None = None,
+    slate: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Log the newest report if it isn't logged yet; return the latest report.
 
     Unless *force*, the index is only checked when a scheduled checkpoint
     (see :func:`~nba_insights.analysis.injuries.injury_check_due`; needs
-    today's *first_tip*) has passed since the last check; otherwise the
+    today's *first_tip*, and today's games as *slate* to look again for later
+    ones not covered yet) has passed since the last check; otherwise the
     latest logged report is returned without touching the network.
 
     Returns an empty frame when no report is available (off days, or the
@@ -83,8 +87,10 @@ def update_injuries(
         max_age = INJURY_INDEX_TTL_MANUAL
     else:
         now = now or pd.Timestamp.now("UTC")
-        if not injury_check_due(now, last_checked(client, season), first_tip):
-            return latest_report(log)
+        latest = latest_report(log)
+        waiting = [] if slate is None else waiting_tips(latest, slate, now)
+        if not injury_check_due(now, last_checked(client, season), first_tip, waiting):
+            return latest
         max_age = timedelta(0)  # a checkpoint passed: look now
     try:
         links = client.injury_report_index(season, max_age=max_age)
@@ -117,23 +123,24 @@ def game_missing_minutes(
 ) -> dict[tuple[str, str, str], tuple[float, float]]:
     """(GAME_DATE, AWAY, HOME) -> (home, away) expected minutes out.
 
-    Only games in the report with both teams submitted are included:
-    a team whose report says NOT YET SUBMITTED has unknown availability,
-    which is not the same as nobody out.
+    Only games both teams have reported for (see
+    :func:`~nba_insights.analysis.injuries.covered_games`).
     """
-    if report.empty:
-        return {}
-    missing = team_missing_minutes(players)
-    pending = set(report.loc[report["STATUS"] == "Not Yet Submitted", "TEAM"])
-    games = report[["GAME_DATE", "AWAY", "HOME"]].drop_duplicates()
-    return {
-        (g.GAME_DATE, g.AWAY, g.HOME): (
-            float(missing.get(g.HOME, 0.0)),
-            float(missing.get(g.AWAY, 0.0)),
-        )
-        for g in games.itertuples()
-        if g.HOME not in pending and g.AWAY not in pending
-    }
+    out = {}
+    for date, away, home in covered_games(report):
+        missing = team_missing_minutes(players[players["GAME_DATE"] == date])
+        out[(date, away, home)] = (float(missing.get(home, 0.0)), float(missing.get(away, 0.0)))
+    return out
+
+
+def waiting_tips(report: pd.DataFrame, slate: pd.DataFrame, now: pd.Timestamp) -> list:
+    """Tip-offs of *slate* games still to come that *report* doesn't cover."""
+    covered = covered_games(report)
+    return [
+        game.TIP_UTC
+        for game in slate.itertuples()
+        if game.TIP_UTC > now and (game.GAME_DATE, game.AWAY, game.HOME) not in covered
+    ]
 
 
 def main() -> None:
@@ -152,14 +159,14 @@ def main() -> None:
     players = players_out(client, report)
     print(f"Report {report['REPORT_AT'].iloc[0]:%Y-%m-%d %I:%M %p} ET")
     shown = players[(players["WEIGHT"] > 0) & (players["EXP_MIN"] >= args.min_minutes)]
-    totals = team_missing_minutes(players)
-    for team, rows in shown.groupby("TEAM"):
-        print(f"\n{team}  expected minutes out: {totals.get(team, 0.0):.1f}")
+    for (date, team), rows in shown.groupby(["GAME_DATE", "TEAM"]):
+        totals = team_missing_minutes(players[players["GAME_DATE"] == date])
+        print(f"\n{date} {team}  expected minutes out: {totals.get(team, 0.0):.1f}")
         for row in rows.sort_values("EXP_MIN", ascending=False).itertuples():
             print(f"  {row.PLAYER_NAME:<24} {row.STATUS:<13} {row.EXP_MIN:5.1f}  {row.REASON}")
-    pending = report.loc[report["STATUS"] == "Not Yet Submitted", "TEAM"].tolist()
-    if pending:
-        print(f"\nnot yet submitted: {', '.join(pending)}")
+    waiting = report[report["STATUS"] == "Not Yet Submitted"]
+    for date, rows in waiting.groupby("GAME_DATE"):
+        print(f"\n{date} not yet submitted: {', '.join(rows['TEAM'])}")
 
 
 if __name__ == "__main__":

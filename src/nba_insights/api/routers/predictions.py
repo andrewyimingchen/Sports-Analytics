@@ -7,7 +7,6 @@ import json
 import logging
 import threading
 import zlib
-from functools import lru_cache
 from typing import Annotated, Any
 
 import pandas as pd
@@ -40,6 +39,7 @@ from nba_insights.api.schemas import errors
 from nba_insights.api.security import protect_simulation, require_simulation_access
 from nba_insights.api.shared import (
     cache_freshness,
+    day_memo,
     find_player,
     finite_records,
     prediction_context,
@@ -152,7 +152,7 @@ def predict_simulation(
     }
 
 
-@lru_cache(maxsize=4)
+@day_memo(maxsize=4)
 def _season_forecast_table(
     selected: str, basis: str, n_sims: int, day: str, client: NBAClient
 ) -> pd.DataFrame:
@@ -196,7 +196,7 @@ def _forecast_conferences(client: NBAClient, basis: str) -> dict[str, str]:
     }
 
 
-@lru_cache(maxsize=4)
+@day_memo(maxsize=4)
 def _roster_forecast_inputs(
     selected: str, basis: str, day: str, client: NBAClient
 ) -> RosterForecastInputs:
@@ -379,7 +379,7 @@ def predict_roster_scenario(body: RosterScenarioBody, request: Request, client: 
     }
 
 
-@lru_cache(maxsize=4)
+@day_memo(maxsize=4)
 def _player_season_table(selected: str, basis: str, day: str, client: NBAClient) -> pd.DataFrame:
     roster = _roster_forecast_inputs(selected, basis, day, client)
     try:

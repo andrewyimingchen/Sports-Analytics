@@ -17,6 +17,7 @@ from sklearn.metrics import accuracy_score, log_loss
 from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 
+from nba_insights.ml.artifacts import replacing
 from nba_insights.ml.features import OUTCOME_FEATURES
 
 
@@ -99,9 +100,8 @@ class GameOutcomeModel:
         }
 
     def save(self, path: str | Path) -> None:
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        joblib.dump(self.pipeline, path)
+        with replacing(path) as partial:
+            joblib.dump(self.pipeline, partial)
 
     @classmethod
     def load(cls, path: str | Path) -> GameOutcomeModel:

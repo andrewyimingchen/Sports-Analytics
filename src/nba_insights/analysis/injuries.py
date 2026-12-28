@@ -17,6 +17,8 @@ tested.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import pandas as pd
 
 from nba_insights.analysis.salaries import normalize_name
@@ -28,29 +30,39 @@ MAX_MISSING_MIN = 240.0  # the model input's valid range per team
 # The tracker checks for a new report three times on game days -- morning,
 # mid-afternoon, and shortly before the first tip-off (the report the market
 # closes on) -- instead of on every 15-minute snapshot, keeping scrape volume
-# to a handful of requests a day.
+# to a handful of requests a day. A later game is checked for again before its
+# own tip-off only while the latest report doesn't cover it.
 EASTERN = "America/New_York"
 CHECK_TIMES_ET = ("10:00", "15:00")
 PRE_TIP_LEAD = pd.Timedelta(minutes=45)
 
 
-def injury_checkpoints(now: pd.Timestamp, first_tip: pd.Timestamp | None) -> list[pd.Timestamp]:
+def injury_checkpoints(
+    now: pd.Timestamp,
+    first_tip: pd.Timestamp | None,
+    waiting_tips: Iterable[pd.Timestamp] = (),
+) -> list[pd.Timestamp]:
     """Today's (US Eastern) report check times, in UTC, earliest first.
 
+    *waiting_tips* are tip-offs of games the latest report doesn't cover yet;
+    each adds a check of its own.
     Empty on a day without games (*first_tip* None): no report to read.
     """
     if first_tip is None or pd.isna(first_tip):
         return []
     day = now.tz_convert(EASTERN).strftime("%Y-%m-%d")
     fixed = [pd.Timestamp(f"{day} {hhmm}", tz=EASTERN).tz_convert("UTC") for hhmm in CHECK_TIMES_ET]
-    return sorted([*fixed, first_tip - PRE_TIP_LEAD])
+    return sorted([*fixed, *(tip - PRE_TIP_LEAD for tip in {first_tip, *waiting_tips})])
 
 
 def injury_check_due(
-    now: pd.Timestamp, last_checked: pd.Timestamp | None, first_tip: pd.Timestamp | None
+    now: pd.Timestamp,
+    last_checked: pd.Timestamp | None,
+    first_tip: pd.Timestamp | None,
+    waiting_tips: Iterable[pd.Timestamp] = (),
 ) -> bool:
     """Whether a checkpoint has passed since the report index was last checked."""
-    passed = [c for c in injury_checkpoints(now, first_tip) if c <= now]
+    passed = [c for c in injury_checkpoints(now, first_tip, waiting_tips) if c <= now]
     if not passed:
         return False
     return last_checked is None or last_checked < passed[-1]
@@ -61,6 +73,25 @@ def latest_report(log: pd.DataFrame) -> pd.DataFrame:
     if log.empty:
         return log
     return log[log["REPORT_AT"] == log["REPORT_AT"].max()].reset_index(drop=True)
+
+
+def covered_games(report: pd.DataFrame) -> set[tuple[str, str, str]]:
+    """(GAME_DATE, AWAY, HOME) of games in *report* with both teams submitted.
+
+    A team whose report says NOT YET SUBMITTED has unknown availability, which
+    is not the same as nobody out. Each date is judged on its own: a team that
+    hasn't reported for tomorrow has still reported for tonight.
+    """
+    if report.empty:
+        return set()
+    waiting = report[report["STATUS"] == "Not Yet Submitted"]
+    pending = set(zip(waiting["GAME_DATE"], waiting["TEAM"], strict=True))
+    games = report[["GAME_DATE", "AWAY", "HOME"]].drop_duplicates()
+    return {
+        (str(g.GAME_DATE), g.AWAY, g.HOME)
+        for g in games.itertuples()
+        if not {(g.GAME_DATE, g.AWAY), (g.GAME_DATE, g.HOME)} & pending
+    }
 
 
 def injured_minutes(
@@ -74,12 +105,22 @@ def injured_minutes(
 
     *player_games* is the current season's player game log, and
     *prior_player_games* last season's (name lookup and prior rates).
+    A report covers two days, so a player can be listed once per GAME_DATE.
     Players are matched by folded name; unmatched players (two-way
     call-ups, rookies without minutes) get EXP_MIN 0 and PLAYER_ID NaN.
     """
     weights = STATUS_WEIGHTS if weights is None else weights
     listed = report[report["PLAYER"].astype(bool)].copy()
-    columns = ["TEAM", "PLAYER_NAME", "STATUS", "REASON", "PLAYER_ID", "EXP_MIN", "WEIGHT"]
+    columns = [
+        "GAME_DATE",
+        "TEAM",
+        "PLAYER_NAME",
+        "STATUS",
+        "REASON",
+        "PLAYER_ID",
+        "EXP_MIN",
+        "WEIGHT",
+    ]
     if listed.empty:
         return pd.DataFrame(columns=[*columns, "MISSING_MIN"])
 
@@ -118,5 +159,8 @@ def injured_minutes(
 
 
 def team_missing_minutes(players: pd.DataFrame) -> pd.Series:
-    """Expected minutes out per team tricode, capped at the model's range."""
+    """Expected minutes out per team tricode, capped at the model's range.
+
+    Pass one GAME_DATE's players: a team listed on two days would count twice.
+    """
     return players.groupby("TEAM")["MISSING_MIN"].sum().clip(upper=MAX_MISSING_MIN)

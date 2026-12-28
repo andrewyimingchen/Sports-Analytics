@@ -54,6 +54,7 @@ from nba_insights.analysis.slate_note import (
     note_frontmatter,
     note_name,
     render_note,
+    report_label,
     slate_table,
 )
 from nba_insights.analysis.track_record import describe_gap, missed_game_days
@@ -195,7 +196,7 @@ def first_tip_today(games: pd.DataFrame, now: pd.Timestamp) -> pd.Timestamp | No
 
 
 def injury_minutes(
-    client: NBAClient, now: pd.Timestamp, first_tip: pd.Timestamp | None
+    client: NBAClient, now: pd.Timestamp, games: pd.DataFrame
 ) -> dict[tuple[str, str, str], tuple[float, float]]:
     """Expected minutes out per reported game from the latest injury report.
 
@@ -206,7 +207,10 @@ def injury_minutes(
     from nba_insights.injuries import game_missing_minutes, players_out, update_injuries
 
     try:
-        report = update_injuries(client, now=now, first_tip=first_tip)
+        slate = games[games["GAME_DATE"] == now.tz_convert(EASTERN).strftime("%Y-%m-%d")]
+        report = update_injuries(
+            client, now=now, first_tip=first_tip_today(games, now), slate=slate
+        )
         if report.empty:
             return {}
         return game_missing_minutes(report, players_out(client, report))
@@ -258,7 +262,7 @@ def take_snapshot(client: NBAClient, now: pd.Timestamp | None = None) -> tuple[i
         logger.info("no upcoming games with prices")
         return 0, failures
     rows[["MODEL_HOME_PROB", "MODEL_HOME_PROB_INJ"]] = model_probabilities(
-        client, rows, injury_minutes(client, now, first_tip_today(games, now))
+        client, rows, injury_minutes(client, now, games)
     )
     rows = rows[SNAPSHOT_COLUMNS]
 
@@ -509,13 +513,16 @@ def write_note(
     return path
 
 
-def notes_due(vault: Path, games: pd.DataFrame, now: pd.Timestamp) -> list[str]:
+def notes_due(
+    vault: Path, games: pd.DataFrame, now: pd.Timestamp, report_at: pd.Timestamp | None = None
+) -> list[str]:
     """Game dates whose note should be written now.
 
-    Today's note: when missing, or when an injury checkpoint (10:00 ET,
+    Today's note: when missing, when an injury checkpoint (10:00 ET,
     15:00 ET, 45 minutes before the first tip) has passed since its last
-    write. The previous game day's note: once all its games are final and
-    the note isn't marked final yet.
+    write, or when it doesn't show today's latest logged report
+    (*report_at*). The previous game day's note: once all its games are
+    final and the note isn't marked final yet.
     """
     today = now.tz_convert(EASTERN).strftime("%Y-%m-%d")
     due = []
@@ -533,9 +540,22 @@ def notes_due(vault: Path, games: pd.DataFrame, now: pd.Timestamp) -> list[str]:
         meta = note_frontmatter(path.read_text(encoding="utf-8")) if path.exists() else {}
         updated = pd.Timestamp(meta["updated"]) if "updated" in meta else None
         passed = [c for c in injury_checkpoints(now, tips.min()) if c <= now]
-        if updated is None or (passed and updated < passed[-1]):
+        shown = meta.get("injury_report")
+        new_report = report_at is not None and shown != report_label(report_at)
+        if updated is None or (passed and updated < passed[-1]) or new_report:
             due.append(today)
     return due
+
+
+def latest_report_at(client: NBAClient, now: pd.Timestamp) -> pd.Timestamp | None:
+    """When the newest logged report covering today (US Eastern) came out."""
+    from nba_insights.injuries import load_injury_log
+
+    log = load_injury_log(client)
+    if log.empty:
+        return None
+    rows = log[log["GAME_DATE"] == now.tz_convert(EASTERN).strftime("%Y-%m-%d")]
+    return None if rows.empty else rows["REPORT_AT"].max()
 
 
 def update_notes(
@@ -544,7 +564,7 @@ def update_notes(
     """Write the notes that are due (or just *date*'s, unconditionally)."""
     now = now or pd.Timestamp.now("UTC")
     games = schedule_games(client.schedule(calendar_season()))
-    dates = [date] if date else notes_due(vault, games, now)
+    dates = [date] if date else notes_due(vault, games, now, latest_report_at(client, now))
     if not dates:
         return []
     scorecard = report(client)
