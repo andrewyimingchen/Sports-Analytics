@@ -23,8 +23,14 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - name: Export locked dependencies
         run: uv export --frozen --all-extras --all-groups --no-hashes --no-emit-project > requirements-audit.txt
+      # CVE-2026-137940: Pillow's ImageMath can crash on integer division or
+      # modulo. No fixed release as of 2026-12-28, and neither this code nor
+      # its dependencies call ImageMath. Remove once Pillow > 13.0.0 ships
+      # (Sports-Analytics-e07.35).
       - name: Audit Python dependencies
-        run: uvx pip-audit==2.10.1 --requirement requirements-audit.txt --progress-spinner off
+        run: >-
+          uvx pip-audit==2.10.1 --requirement requirements-audit.txt
+          --progress-spinner off --ignore-vuln CVE-2026-137940
 
   pwa-tooling:
     runs-on: ubuntu-latest
