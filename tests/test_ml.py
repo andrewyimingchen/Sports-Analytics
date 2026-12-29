@@ -788,6 +788,10 @@ def test_rotation_metrics_score_only_the_live_logs_players(monkeypatch):
     assert only["n_games"] == expected["n_games"] < full["n_games"]
     assert only["mae"] == pytest.approx(expected["mae"])
 
+    benched = feats.copy()  # a zero-minute box-score row is a DNP to the live record
+    benched.loc[benched.index[benched["PLAYER_ID"] == 1][0], "MIN"] = 0
+    assert train.rotation_metrics(model, benched, games)["n_games"] == only["n_games"] - 1
+
     monkeypatch.setattr(train, "rotation_player_games", lambda log: scorer.iloc[:0])
     assert train.rotation_metrics(model, feats, games) is None
 

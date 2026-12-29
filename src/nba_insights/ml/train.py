@@ -163,6 +163,7 @@ def rotation_metrics(
     the live record against. None when no such player-game is in the holdout.
     """
     rotation = test_players.merge(rotation_player_games(player_games), on=["GAME_ID", "PLAYER_ID"])
+    rotation = rotation[rotation["MIN"] > 0]  # the live record leaves out who didn't play
     if rotation.empty:
         return None
     metrics = model.evaluate(rotation)
