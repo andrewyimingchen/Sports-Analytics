@@ -157,6 +157,17 @@ def test_readme_table_renders_gaps_explicitly():
     assert "updated never" in table
 
 
+def test_readme_table_adds_the_top_five_result_once_recorded(tmp_path):
+    points = {"n_games": 100, "mae": 4.63, "baseline_mae": 4.7, "interval_coverage": 0.8}
+    models = {"player_points": manifest.MODEL_VERSIONS["player_points"]}
+    older = _record(tmp_path, run="train", models=models, metrics={"points": points})
+    assert "top five" not in manifest.render_readme_table(older)
+    rotation = {"n_games": 50, "mae": 5.26, "baseline_mae": 5.3, "interval_coverage": 0.8}
+    metrics = {"points": {**points, "rotation": rotation}}
+    newer = _record(tmp_path, run="train", models=models, metrics=metrics)
+    assert "top five per team MAE 5.26 vs 5.30" in manifest.render_readme_table(newer)
+
+
 def test_sync_readme_detects_a_stale_table(tmp_path):
     readme = tmp_path / "README.md"
     readme.write_text(f"intro\n{manifest.README_START}\nold\n{manifest.README_END}\noutro\n")

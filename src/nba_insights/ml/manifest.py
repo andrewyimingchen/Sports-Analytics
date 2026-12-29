@@ -292,11 +292,19 @@ def render_readme_table(manifest: dict[str, Any] | None) -> str:
             f"{_pct(outcome.get('baseline_accuracy'))} / {_num(outcome.get('baseline_log_loss'))}"
             " (always pick home) |"
         )
+        rotation = points.get("rotation")
+        top_five = (
+            f"; top five per team MAE {_num(rotation.get('mae'), 2)} vs "
+            f"{_num(rotation.get('baseline_mae'), 2)}"
+            if rotation
+            else ""
+        )
         rows.append(
             f"| Player points | `{train['models'].get('player_points')}` | temporal holdout "
             f"{holdout} ({points.get('n_games', 'n/a')} player-games) | MAE "
             f"{_num(points.get('mae'), 2)}; 80% interval covered "
-            f"{_pct(points.get('interval_coverage'))} | MAE {_num(points.get('baseline_mae'), 2)}"
+            f"{_pct(points.get('interval_coverage'))}{top_five} | "
+            f"MAE {_num(points.get('baseline_mae'), 2)}"
             " (10-game average) |"
         )
         line = points.get("line") or {}
