@@ -142,6 +142,7 @@ def log_projections(client: NBAClient, now: pd.Timestamp | None = None) -> int:
     data source costs only this log, never the price snapshot.
     """
     from nba_insights.api.shared import snapshot_for_day, today
+    from nba_insights.ml.features import ROTATION_SIZE
     from nba_insights.ml.performance import PlayerPointsModel
     from nba_insights.ml.projections import (
         merge_projection_log,
@@ -173,7 +174,7 @@ def log_projections(client: NBAClient, now: pd.Timestamp | None = None) -> int:
             continue
         for team, opponent, is_home in ((home, away, True), (away, home, False)):
             players = project_rotation(
-                season_games, team, snapshot.loc[opponent], is_home, model, top=5
+                season_games, team, snapshot.loc[opponent], is_home, model, top=ROTATION_SIZE
             )
             rows.extend(projection_rows(game, team, opponent, is_home, players))
     if not rows:

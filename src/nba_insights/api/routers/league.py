@@ -248,9 +248,10 @@ def points_model_record(client: Client, season: str | None = None) -> dict:
         "data_as_of": freshness["fetched_at"] if freshness else None,
         "stale": bool(freshness and freshness["stale"]),
         "note": (
-            "Each rotation player's last projection logged before tip-off, assuming the usual "
-            "rotation (no injury inputs), against the box score. Players who didn't play "
-            "aren't scored."
+            "Each team's top five by recent minutes: the last projection logged before "
+            "tip-off, assuming the usual rotation (no injury inputs), against the box score. "
+            "Players who didn't play aren't scored. These players score more, so misses run "
+            "larger than the all-player error under Methodology."
         ),
     }
 

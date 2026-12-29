@@ -18,6 +18,7 @@ from nba_insights.ml.features import (
     player_game_features,
     player_next_game_features,
     prior_minute_rates,
+    rotation_player_games,
     rotation_players,
     team_form_features,
     team_form_snapshot,
@@ -242,6 +243,21 @@ def test_rotation_players_ranks_recent_minutes_on_the_current_team():
     # a player with zero minutes in the window has no rates to project from
     debut = pd.concat([log, _log([(5, "T1", "2026-12-06", 0)])], ignore_index=True)
     assert 5 not in rotation_players(debut, "T1", top=10).index
+
+
+def test_rotation_player_games_uses_only_earlier_games():
+    log = _log(
+        [
+            (1, "T1", "2026-12-01", 36),
+            (2, "T1", "2026-12-01", 10),
+            (1, "T1", "2026-12-03", 5),
+            (2, "T1", "2026-12-03", 40),  # his big night counts from the next game on
+            (1, "T1", "2026-12-05", 30),
+            (2, "T1", "2026-12-05", 30),
+        ]
+    ).assign(GAME_ID=["A", "A", "B", "B", "C", "C"])
+    pairs = rotation_player_games(log, top=1)
+    assert list(pairs.itertuples(index=False, name=None)) == [("B", 1), ("C", 2)]
 
 
 # -- models -------------------------------------------------------------------
@@ -753,6 +769,31 @@ def test_team_rest_features_flags():
     assert (rested["b2b"] == 0).all()
     assert (rested["three_in_four"] == 0).all()
     assert (rested["rest_days"] == 3).all()
+
+
+def test_rotation_metrics_score_only_the_live_logs_players(monkeypatch):
+    from nba_insights.ml import train
+
+    games = synthetic_player_games().assign(TEAM_ABBREVIATION="T1")
+    feats = player_game_features(games)
+    model = PlayerPointsModel().fit(feats)
+    everyone = train.rotation_metrics(model, feats, games)
+    full = model.evaluate(feats)
+    assert everyone == {k: full[k] for k in everyone}  # two players, both in the top five
+
+    scorer = rotation_player_games(games).query("PLAYER_ID == 1")
+    monkeypatch.setattr(train, "rotation_player_games", lambda log: scorer)
+    only = train.rotation_metrics(model, feats, games)
+    expected = model.evaluate(feats[feats["PLAYER_ID"] == 1])
+    assert only["n_games"] == expected["n_games"] < full["n_games"]
+    assert only["mae"] == pytest.approx(expected["mae"])
+
+    benched = feats.copy()  # a zero-minute box-score row is a DNP to the live record
+    benched.loc[benched.index[benched["PLAYER_ID"] == 1][0], "MIN"] = 0
+    assert train.rotation_metrics(model, benched, games)["n_games"] == only["n_games"] - 1
+
+    monkeypatch.setattr(train, "rotation_player_games", lambda log: scorer.iloc[:0])
+    assert train.rotation_metrics(model, feats, games) is None
 
 
 # -- stat line -----------------------------------------------------------------

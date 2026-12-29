@@ -35,6 +35,7 @@ from nba_insights.ml.features import (
     player_game_features,
     prior_minute_rates,
     prior_team_form,
+    rotation_player_games,
     team_form_features,
 )
 from nba_insights.ml.manifest import MODEL_VERSIONS, record_run, source_snapshots
@@ -152,6 +153,23 @@ def build_player_frames(client: NBAClient, seasons: list[str]) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True)
 
 
+def rotation_metrics(
+    model: PlayerPointsModel, test_players: pd.DataFrame, player_games: pd.DataFrame
+) -> dict | None:
+    """Points holdout metrics for the players the live record scores.
+
+    The live log projects each team's top rotation players, who score more
+    and so miss by more than the full holdout; this is the number to hold
+    the live record against. None when no such player-game is in the holdout.
+    """
+    rotation = test_players.merge(rotation_player_games(player_games), on=["GAME_ID", "PLAYER_ID"])
+    rotation = rotation[rotation["MIN"] > 0]  # the live record leaves out who didn't play
+    if rotation.empty:
+        return None
+    metrics = model.evaluate(rotation)
+    return {k: metrics[k] for k in ("n_games", "mae", "baseline_mae", "interval_coverage")}
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     parser = argparse.ArgumentParser(description="Train POSSESSION LAB models")
@@ -200,6 +218,9 @@ def run_training(
     test_players = build_player_frames(client, [test_season])
     points = PlayerPointsModel().fit(train_players)
     points_metrics = points.evaluate(test_players)
+    rotation = rotation_metrics(points, test_players, client.player_games(test_season))
+    if rotation:
+        points_metrics["rotation"] = rotation
     logger.info("player points (holdout %s): %s", test_season, points_metrics)
 
     curve = WinCurve().fit(

@@ -220,6 +220,25 @@ def test_methodology_charts(page, base_url):
     assert "Modeling journey" in titles
 
 
+@pytest.mark.parametrize("recorded", [True, False])
+def test_methodology_says_which_players_the_live_record_covers(page, base_url, recorded):
+    points = {"mae": 4.63, "baseline_mae": 4.7, "interval_coverage": 0.8}
+    if recorded:  # metrics saved by older training runs lack it
+        points["rotation"] = {"mae": 5.26, "baseline_mae": 5.3}
+
+    def with_points(route):
+        response = route.fetch()
+        route.fulfill(response=response, json={**response.json(), "metrics": {"points": points}})
+
+    page.route("**/methodology", with_points)
+    _open(page, base_url, "methodology")
+    scope = page.locator(".points-scope")
+    scope.wait_for()
+    assert "top five by recent minutes" in scope.inner_text()
+    assert ("5.26 on the same holdout, against 5.30" in scope.inner_text()) is recorded
+    assert "undefined" not in scope.inner_text()
+
+
 def test_exact_data_is_keyboard_reachable(page, base_url):
     _open(page, base_url, "players")
     page.fill("#search", "Alice")

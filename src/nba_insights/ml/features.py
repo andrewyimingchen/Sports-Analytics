@@ -567,8 +567,11 @@ def player_game_features(
     return df[keep].dropna().reset_index(drop=True)
 
 
+ROTATION_SIZE = 5  # players per team the live projection log (and its record) covers
+
+
 def rotation_players(
-    player_games: pd.DataFrame, team: str, top: int = 5, games: int = 5
+    player_games: pd.DataFrame, team: str, top: int = ROTATION_SIZE, games: int = 5
 ) -> pd.Series:
     """A team's *top* players by minutes over its last *games* games.
 
@@ -591,6 +594,23 @@ def rotation_players(
     minutes = recent.groupby("PLAYER_ID")["MIN"].sum() / len(dates)
     minutes = minutes[minutes > 0]  # no minutes, no per-minute rates to project from
     return minutes.sort_values(ascending=False, kind="stable").head(top).rename("MIN")
+
+
+def rotation_player_games(player_games: pd.DataFrame, top: int = ROTATION_SIZE) -> pd.DataFrame:
+    """GAME_ID/PLAYER_ID pairs the live log would have projected.
+
+    Each team's :func:`rotation_players` going into each of its games, from
+    earlier dates only. A listed player may not have played the game.
+    """
+    df = player_games.copy()
+    df["GAME_DATE"] = pd.to_datetime(df["GAME_DATE"])
+    pairs = [
+        (game_id, player_id)
+        for date, day in df.groupby("GAME_DATE")
+        for (game_id, team), _ in day.groupby(["GAME_ID", "TEAM_ABBREVIATION"])
+        for player_id in rotation_players(df[df["GAME_DATE"] < date], team, top=top).index
+    ]
+    return pd.DataFrame(pairs, columns=["GAME_ID", "PLAYER_ID"])
 
 
 def player_next_game_features(
